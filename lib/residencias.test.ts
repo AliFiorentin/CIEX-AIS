@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url"
 import { join } from "node:path"
 import {
   gradeParaGeoJSON,
+  indiceCotaNaGrade,
   resultadoDoCenario,
   resultadoNaCota,
   type ResidenciasGrade,
@@ -84,4 +85,13 @@ test("gradeParaGeoJSON seleciona cenário, cota e marca sem dado corretamente", 
   assert.equal(porCota.features[0].properties?.sd, false)
   assert.equal(porCota.features[1].properties?.v, 0)
   assert.equal(porCota.features[1].properties?.sd, true)
+})
+
+test("indiceCotaNaGrade retorna quantas cotas foram atingidas", () => {
+  const cotas = [1.0, 1.5, 2.0, 2.5, 2.6215]
+  assert.equal(indiceCotaNaGrade(cotas, null), 0)
+  assert.equal(indiceCotaNaGrade(cotas, 0.5), 0)
+  assert.equal(indiceCotaNaGrade(cotas, 1.0), 1)
+  assert.equal(indiceCotaNaGrade(cotas, 2.5), 4)
+  assert.equal(indiceCotaNaGrade(cotas, 2.6215), 5)
 })

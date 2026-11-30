@@ -575,7 +575,11 @@ export function ResumoFisicosView({
         </Section>
 
         {/* ═══ 5. INTERVENÇÕES E EXPOSIÇÃO EVITADA ═══ */}
-        <IntervencoesFisicos comparativo={comparativo} num={5} />
+        <IntervencoesFisicos
+          comparativo={comparativo}
+          residencias={residencias}
+          num={5}
+        />
       </main>
     </div>
   )

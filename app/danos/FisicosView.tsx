@@ -38,7 +38,11 @@ export function FisicosView({
       <div className="mx-auto max-w-[1440px] px-6 py-10">
         <Note type="warning">Dados de exposição por cota indisponíveis.</Note>
         {/* As intervenções vêm de outro arquivo (comparativo): seguem visíveis sem a exposição por cota. */}
-        <IntervencoesFisicos comparativo={comparativo} num={1} />
+        <IntervencoesFisicos
+          comparativo={comparativo}
+          residencias={residencias}
+          num={1}
+        />
       </div>
     )
   }
@@ -608,6 +612,7 @@ export function FisicosView({
 
         <IntervencoesFisicos
           comparativo={comparativo}
+          residencias={residencias}
           num={numDe("c-intervencoes")}
         />
       </main>

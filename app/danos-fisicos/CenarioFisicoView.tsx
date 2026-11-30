@@ -323,7 +323,7 @@ export function CenarioFisicoView({
           </div>
         </Section>
 
-        {/* ═══ 2. RESIDÊNCIAS (CNEFE + CEPAL) ═══ */}
+        {/* ═══ 2. RESIDÊNCIAS (CEPAL) ═══ */}
         <Section
           id="cen-residencias"
           num="2"
@@ -359,7 +359,7 @@ export function CenarioFisicoView({
 
               <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
                 <div className="text-[11px] font-bold tracking-wider text-slate-500 uppercase">
-                  Tipologia (CNEFE)
+                  Tipologia
                 </div>
                 <div className="mt-2 text-lg font-black text-slate-800 tabular-nums">
                   {fmtN(cenario.casasOutros ?? 0)} casas

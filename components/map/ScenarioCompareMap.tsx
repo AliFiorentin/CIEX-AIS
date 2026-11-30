@@ -5,6 +5,17 @@ import Map, { Source, Layer, type MapRef, type ViewStateChangeEvent } from "reac
 import * as flatgeobuf from "flatgeobuf"
 import { CompareReveal } from "@/components/ui/compare-reveal"
 import { scenarioSlug } from "@/lib/cenarios"
+import { fetchResidenciasGrade } from "@/hooks/useResidencias"
+import {
+  COR_CELULA_GRADE,
+  COR_RESIDENCIAS,
+  GRADE_ATINGIDOS,
+  GRADE_SEM_ATINGIDO,
+  GRADE_SEM_DADO,
+  gradeParaGeoJSON,
+  indiceCotaNaGrade,
+  type ResidenciasGrade,
+} from "@/lib/residencias"
 import {
   atingidosDoIndice,
   type CenariosPontosIndice,
@@ -266,6 +277,7 @@ const COMPARE_LAYER_COLORS = {
   saude: "#dc2626",
   educacao: "#16a34a",
   patrimonio: "#a16207",
+  residencias: COR_RESIDENCIAS,
   logradouros: "#e67e22",
   quadras: "#8e44ad",
   terrenos: "#27ae60",
@@ -396,6 +408,7 @@ const MapSide = React.memo(function MapSide({
   const [eduPoints, setEduPoints] = useState<GeoJSON.FeatureCollection | null>(null)
   const [sauPoints, setSauPoints] = useState<GeoJSON.FeatureCollection | null>(null)
   const [patPoints, setPatPoints] = useState<GeoJSON.FeatureCollection | null>(null)
+  const [resGrade, setResGrade] = useState<ResidenciasGrade | null>(null)
   const [logradouros, setLogradouros] = useState<GeoJSON.FeatureCollection | null>(null)
   const [quadras, setQuadras] = useState<GeoJSON.FeatureCollection | null>(null)
   const [terrenos, setTerrenos] = useState<GeoJSON.FeatureCollection | null>(null)
@@ -406,11 +419,35 @@ const MapSide = React.memo(function MapSide({
   const wantsEdu = showPoints && activeLayers.includes("educacao")
   const wantsSau = showPoints && activeLayers.includes("saude")
   const wantsPat = showPoints && activeLayers.includes("patrimonio")
+  const wantsRes = activeLayers.includes("residencias")
   const wantsLog = cota == null && activeLayers.includes("logradouros")
   const wantsQua = cota == null && activeLayers.includes("quadras")
   const wantsTer = cota == null && activeLayers.includes("terrenos")
   const wantsCob = cota == null && activeLayers.includes("cobertura")
   const wantsAgr = cota == null && activeLayers.includes("agricultura")
+
+  useEffect(() => {
+    if (!wantsRes || resGrade) return
+    let ativo = true
+    fetchResidenciasGrade().then((g) => {
+      if (ativo && g) setResGrade(g)
+    })
+    return () => {
+      ativo = false
+    }
+  }, [wantsRes, resGrade])
+
+  const residenciasGeo = useMemo(() => {
+    if (!wantsRes || !resGrade) return null
+    if (cota != null) {
+      return gradeParaGeoJSON(resGrade, {
+        chave: null,
+        k: indiceCotaNaGrade(resGrade.cotas, cota),
+      })
+    }
+    if (!cenario || cenario === "(nenhum)") return null
+    return gradeParaGeoJSON(resGrade, { chave: scenarioSlug(cenario), k: null })
+  }, [wantsRes, resGrade, cota, cenario])
 
   // Raster de Cota
   const [cotaDataUrl, setCotaDataUrl] = useState<string | null>(null)
@@ -693,6 +730,20 @@ const MapSide = React.memo(function MapSide({
                 "line-color": COMPARE_LAYER_COLORS.logradouros,
                 "line-width": 1.8,
                 "line-opacity": 0.85,
+              }}
+            />
+          </Source>
+        )}
+
+        {/* Residências (grade CNEFE 100 m: cenários e cotas) */}
+        {wantsRes && residenciasGeo && (
+          <Source id={`source-res-${color}`} type="geojson" data={residenciasGeo}>
+            <Layer
+              id={`layer-res-fill-${color}`}
+              type="fill"
+              paint={{
+                "fill-color": COR_CELULA_GRADE,
+                "fill-opacity": 0.7,
               }}
             />
           </Source>
@@ -1248,6 +1299,66 @@ export function ScenarioCompareMap({
                     </button>
                   )
                 })}
+              </div>
+
+              {/* Residências (funciona tanto em Cenários quanto em Cotas) */}
+              <div className="flex flex-col gap-1 border-t border-[#e2e5e2] pt-2">
+                <div className="text-[8px] font-black tracking-wider uppercase text-[#6b7a69]">
+                  Habitação (100 m)
+                </div>
+                {(() => {
+                  const ativo = activeLayers.includes("residencias")
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => toggleLayer("residencias")}
+                        className={`flex items-center gap-1.5 min-w-0 rounded px-1 py-0.5 text-left transition-opacity cursor-pointer hover:bg-black/5 ${
+                          ativo ? "opacity-100" : "opacity-45"
+                        }`}
+                      >
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-[3px] border border-black/15"
+                          style={{ backgroundColor: COMPARE_LAYER_COLORS.residencias }}
+                        />
+                        <span
+                          className={`truncate text-[9.5px] font-medium text-[#1E404A] ${
+                            ativo ? "" : "line-through"
+                          }`}
+                        >
+                          Residências
+                        </span>
+                      </button>
+                      {ativo && (
+                        <div className="flex flex-wrap gap-x-2 gap-y-0.5 pl-1 text-[8px] text-slate-600">
+                          <span className="flex items-center gap-1">
+                            <span
+                              className="h-2 w-2 rounded-[2px]"
+                              style={{ backgroundColor: GRADE_ATINGIDOS[1][1] }}
+                            />
+                            atingidos
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <span
+                              className="h-2 w-2 rounded-[2px]"
+                              style={{ backgroundColor: GRADE_SEM_ATINGIDO }}
+                            />
+                            nenhum
+                          </span>
+                          {modo === "cotas" && (
+                            <span className="flex items-center gap-1">
+                              <span
+                                className="h-2 w-2 rounded-[2px]"
+                                style={{ backgroundColor: GRADE_SEM_DADO }}
+                              />
+                              sem dado
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )
+                })()}
               </div>
 
               {/* Infraestrutura e Território (modo Cenários — carregamento sob demanda) */}

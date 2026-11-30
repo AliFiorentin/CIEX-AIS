@@ -88,6 +88,35 @@ export const GRADE_SEM_ATINGIDO = "#aeaca3"
 /** Por cota: célula sem atingido mas com domicílio fora da grade (não é "seco"). */
 export const GRADE_SEM_DADO = "#e8c35a"
 
+const rampa = (campo: string, paradas: [number, string][]) => [
+  "interpolate",
+  ["linear"],
+  ["to-number", ["get", campo]],
+  ...paradas.flat(),
+]
+
+/** Expressão MapLibre de cor das células de 100 m (reutilizada no mapa principal e no comparador). */
+// sd: por cota, sem dado; v = null: sem cenário (cor pelo total); v = 0: nenhum atingido.
+export const COR_CELULA_GRADE = [
+  "case",
+  ["==", ["get", "sd"], true],
+  GRADE_SEM_DADO,
+  ["==", ["get", "v"], null],
+  rampa("n", GRADE_TOTAL),
+  ["==", ["get", "v"], 0],
+  GRADE_SEM_ATINGIDO,
+  rampa("v", GRADE_ATINGIDOS),
+] as any
+
+/** Quantas cotas da grade são atingidas até o valor numérico informado (0 = nenhuma). */
+export function indiceCotaNaGrade(
+  cotas: readonly number[],
+  cota: number | null | undefined
+): number {
+  if (cota == null) return 0
+  return cotas.filter((v) => v <= cota + 1e-6).length
+}
+
 /**
  * Quadrados da grade com `n` (domicílios), `a` (apartamentos), `v` (atingidos) e
  * `sd` (por cota, sem atingido e com domicílio sem dado de cota).

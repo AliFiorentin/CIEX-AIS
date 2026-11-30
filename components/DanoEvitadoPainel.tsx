@@ -608,7 +608,7 @@ export function DanoEvitadoPainel({
           {resSem && resCom && (
             <section className="flex flex-col gap-1.5">
               <h4 className="flex items-center gap-2 text-[9px] font-black tracking-wider text-slate-500 uppercase after:h-px after:flex-1 after:bg-slate-300/70">
-                Residências (CNEFE + CEPAL)
+                Residências
               </h4>
               <div className="grid grid-cols-2 gap-1.5">
                 <Indicador
@@ -619,7 +619,7 @@ export function DanoEvitadoPainel({
                     tipo: "n",
                     chave: null,
                     valor: () => undefined,
-                    ajuda: "Domicílios particulares (CNEFE 2022) poupados da mancha simulada.",
+                    ajuda: "Domicílios particulares poupados da mancha simulada.",
                   }}
                   base={resSem.domicilios}
                   com={resCom.domicilios}

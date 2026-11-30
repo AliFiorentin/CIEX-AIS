@@ -29,7 +29,7 @@ export function ResidenciasCota({
 }) {
   if (!resumo) {
     return (
-      <Section id="c-residencias" num={num} title="Residências (CNEFE + CEPAL)">
+      <Section id="c-residencias" num={num} title="Residências (CEPAL)">
         <p className="text-sm text-slate-500">
           Dados de residências indisponíveis.
         </p>
@@ -44,9 +44,9 @@ export function ResidenciasCota({
   const atual = por_cota[idx]
 
   return (
-    <Section id="c-residencias" num={num} title="Residências (CNEFE + CEPAL)">
+    <Section id="c-residencias" num={num} title="Residências (CEPAL)">
       <p>
-        Domicílios particulares (CNEFE, Censo 2022) sob água em cada cota e o
+        Domicílios particulares sob água em cada cota e o
         dano estimado pelo valor médio por moradia afetada da CEPAL (2024) para
         Rio Grande (R${" "}
         {resumo.valor_unitario_brl.total
