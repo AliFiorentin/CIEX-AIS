@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { readFileSync, existsSync } from "node:fs"
 import {
   ALTURA_SIMULACAO,
   EVENTOS_SIMULACAO,
@@ -16,7 +16,7 @@ import {
   todosNomesEfetivos,
 } from "./cenarios.ts"
 
-// Os mesmos 12 slugs de scripts/tests/test_cenarios_intervencao.py (paridade Python x TypeScript).
+// Os mesmos 12 slugs de pipeline/tests/test_cenarios_intervencao.py (paridade Python x TypeScript).
 const SLUGS = [
   "setembro_de_2023",
   "novembro_de_2023",
@@ -124,12 +124,8 @@ test("há 4 eventos e 3 intervenções, com códigos de URL únicos", () => {
 })
 
 test("ALTURA_SIMULACAO: coords são os bounds gravados pelo conversor nos 12 conjuntos e a legenda tem 7 faixas", () => {
-  const meta = JSON.parse(
-    readFileSync(
-      new URL("../scripts/data/intervencoes_mancha_meta.json", import.meta.url),
-      "utf8"
-    )
-  )
+  const metaUrl = new URL("../../pipeline/data/intervencoes_mancha_meta.json", import.meta.url)
+  const meta = JSON.parse(readFileSync(metaUrl, "utf8"))
   const chaves = Object.keys(meta)
   assert.equal(chaves.length, 12)
   const [left, bottom, right, top] = meta[chaves[0]].bounds

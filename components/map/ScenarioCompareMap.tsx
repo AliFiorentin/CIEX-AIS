@@ -2,8 +2,13 @@
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react"
 import Map, { Source, Layer, type MapRef, type ViewStateChangeEvent } from "react-map-gl/maplibre"
+import * as flatgeobuf from "flatgeobuf"
 import { CompareReveal } from "@/components/ui/compare-reveal"
 import { scenarioSlug } from "@/lib/cenarios"
+import {
+  atingidosDoIndice,
+  type CenariosPontosIndice,
+} from "@/lib/pontos-atingidos"
 import {
   Select,
   SelectContent,
@@ -245,6 +250,7 @@ export interface ScenarioCompareMapProps {
   onClose?: () => void
   isFullScreen?: boolean
   showPoints?: boolean
+  onShowPointsChange?: (show: boolean) => void
   initialViewState?: {
     longitude: number
     latitude: number
@@ -253,6 +259,40 @@ export interface ScenarioCompareMapProps {
     bearing?: number
   }
 }
+
+// Cores alinhadas ao Dashboard principal (app/page.tsx)
+const COMPARE_LAYER_COLORS = {
+  empresas: "#2563eb",
+  saude: "#dc2626",
+  educacao: "#16a34a",
+  patrimonio: "#a16207",
+  logradouros: "#e67e22",
+  quadras: "#8e44ad",
+  terrenos: "#27ae60",
+  cobertura: "#519799",
+  agricultura: "#6B8E23",
+} as const
+
+type CompareLayerId = keyof typeof COMPARE_LAYER_COLORS
+
+const POINT_LAYER_ITEMS: { id: CompareLayerId; label: string }[] = [
+  { id: "empresas", label: "Empresas" },
+  { id: "saude", label: "Saúde" },
+  { id: "educacao", label: "Educação" },
+  { id: "patrimonio", label: "Patrimônio Histórico" },
+]
+
+const TERRITORY_LAYER_ITEMS: {
+  id: CompareLayerId
+  label: string
+  tipo: "line" | "area"
+}[] = [
+  { id: "logradouros", label: "Logradouros", tipo: "line" },
+  { id: "quadras", label: "Quadras", tipo: "area" },
+  { id: "terrenos", label: "Terrenos", tipo: "area" },
+  { id: "cobertura", label: "Cobertura da Terra", tipo: "area" },
+  { id: "agricultura", label: "Agricultura", tipo: "area" },
+]
 
 interface MapSideProps {
   mapRef: React.RefObject<MapRef | null>
@@ -268,9 +308,10 @@ interface MapSideProps {
   }
   onMove: (evt: ViewStateChangeEvent) => void
   showPoints?: boolean
+  activeLayers: CompareLayerId[]
 }
 
-// Cache em memória para GeoJSONs dos cenários e pontos
+// Cache em memória para GeoJSONs/FGBs dos cenários e pontos
 const geojsonCache = new globalThis.Map<string, GeoJSON.FeatureCollection>()
 
 async function fetchGeoJsonCached(url: string): Promise<GeoJSON.FeatureCollection | null> {
@@ -288,6 +329,50 @@ async function fetchGeoJsonCached(url: string): Promise<GeoJSON.FeatureCollectio
   }
 }
 
+async function fetchFgbCached(url: string): Promise<GeoJSON.FeatureCollection | null> {
+  if (geojsonCache.has(url)) {
+    return geojsonCache.get(url)!
+  }
+  try {
+    const res = await fetch(url)
+    if (!res.ok || !res.body) return null
+    const stream =
+      url.endsWith(".gz") && typeof DecompressionStream !== "undefined"
+        ? res.body.pipeThrough(new DecompressionStream("gzip"))
+        : res.body
+    const features: any[] = []
+    for await (const f of flatgeobuf.geojson.deserialize(stream)) {
+      features.push(f)
+    }
+    const fc: GeoJSON.FeatureCollection = { type: "FeatureCollection", features }
+    geojsonCache.set(url, fc)
+    return fc
+  } catch {
+    return null
+  }
+}
+
+function filterPointsByCotaRaster(
+  base: GeoJSON.FeatureCollection | null,
+  meta: CotaMetaInfo,
+  ix: Uint8Array,
+  cota: number
+): GeoJSON.FeatureCollection | null {
+  if (!base?.features) return null
+  const [west, south, east, north] = meta.bounds
+  const features = base.features.filter((f) => {
+    const g = f.geometry
+    if (!g || g.type !== "Point") return false
+    const [lng, lat] = g.coordinates
+    if (lng < west || lng > east || lat < south || lat > north) return false
+    const col = Math.min(meta.width - 1, Math.max(0, Math.floor(((lng - west) / (east - west)) * meta.width)))
+    const row = Math.min(meta.height - 1, Math.max(0, Math.floor(((north - lat) / (north - south)) * meta.height)))
+    const k = ix[row * meta.width + col]
+    return k > 0 && meta.cotas[k - 1] <= cota + 1e-4
+  })
+  return { type: "FeatureCollection", features }
+}
+
 /**
  * Lado individual do mapa no comparador.
  * Memoizado com React.memo para garantir máxima fluidez durante arraste ou swipe.
@@ -300,22 +385,32 @@ const MapSide = React.memo(function MapSide({
   initialViewState,
   onMove,
   showPoints = true,
+  activeLayers,
 }: MapSideProps) {
   const [mancha, setMancha] = useState<GeoJSON.FeatureCollection | null>(() => {
     if (cota != null || !cenario || cenario === "(nenhum)") return null
     const url = `/dados_convertidos/rio_grande/cenarios/${scenarioSlug(cenario)}.geojson`
     return geojsonCache.get(url) ?? null
   })
-  const [eduPoints, setEduPoints] = useState<GeoJSON.FeatureCollection | null>(() => {
-    if (cota != null || !cenario || cenario === "(nenhum)" || !showPoints) return null
-    const url = `/dados_convertidos/rio_grande/cenarios/educacao_ATINGIDOS_${scenarioSlug(cenario)}.geojson`
-    return geojsonCache.get(url) ?? null
-  })
-  const [sauPoints, setSauPoints] = useState<GeoJSON.FeatureCollection | null>(() => {
-    if (cota != null || !cenario || cenario === "(nenhum)" || !showPoints) return null
-    const url = `/dados_convertidos/rio_grande/cenarios/saude_ATINGIDOS_${scenarioSlug(cenario)}.geojson`
-    return geojsonCache.get(url) ?? null
-  })
+  const [empPoints, setEmpPoints] = useState<GeoJSON.FeatureCollection | null>(null)
+  const [eduPoints, setEduPoints] = useState<GeoJSON.FeatureCollection | null>(null)
+  const [sauPoints, setSauPoints] = useState<GeoJSON.FeatureCollection | null>(null)
+  const [patPoints, setPatPoints] = useState<GeoJSON.FeatureCollection | null>(null)
+  const [logradouros, setLogradouros] = useState<GeoJSON.FeatureCollection | null>(null)
+  const [quadras, setQuadras] = useState<GeoJSON.FeatureCollection | null>(null)
+  const [terrenos, setTerrenos] = useState<GeoJSON.FeatureCollection | null>(null)
+  const [cobertura, setCobertura] = useState<GeoJSON.FeatureCollection | null>(null)
+  const [agricultura, setAgricultura] = useState<GeoJSON.FeatureCollection | null>(null)
+
+  const wantsEmp = showPoints && activeLayers.includes("empresas")
+  const wantsEdu = showPoints && activeLayers.includes("educacao")
+  const wantsSau = showPoints && activeLayers.includes("saude")
+  const wantsPat = showPoints && activeLayers.includes("patrimonio")
+  const wantsLog = cota == null && activeLayers.includes("logradouros")
+  const wantsQua = cota == null && activeLayers.includes("quadras")
+  const wantsTer = cota == null && activeLayers.includes("terrenos")
+  const wantsCob = cota == null && activeLayers.includes("cobertura")
+  const wantsAgr = cota == null && activeLayers.includes("agricultura")
 
   // Raster de Cota
   const [cotaDataUrl, setCotaDataUrl] = useState<string | null>(null)
@@ -328,43 +423,61 @@ const MapSide = React.memo(function MapSide({
     // Modo 1: Renderização por Cota Hidrométrica
     if (cota != null) {
       setMancha(null)
-      getCotaRasterData(munSlug).then((data) => {
-        if (isCancelled || !data) return
+      setLogradouros(null)
+      setQuadras(null)
+      setTerrenos(null)
+      setCobertura(null)
+      setAgricultura(null)
+
+      const rasterPromise = getCotaRasterData(munSlug).then((data) => {
+        if (isCancelled || !data) return null
         const url = renderCotaDataUrl(data.meta, data.ix, cota, color)
         setCotaDataUrl(url)
         setCotaCoordinates(data.meta.coordinates)
+        return data
       })
 
-      // Pontos atingidos na cota
-      if (showPoints) {
+      // Pontos atingidos na cota (empresas, educação, saúde, patrimônio)
+      if (wantsEmp || wantsEdu || wantsSau || wantsPat) {
         Promise.all([
           fetchGeoJsonCached(`/dados_convertidos/${munSlug}/cota_pontos.json`),
-          fetchGeoJsonCached(`/dados_convertidos/${munSlug}/educacao_BASE.geojson`),
-          fetchGeoJsonCached(`/dados_convertidos/${munSlug}/saude_BASE.geojson`),
-        ]).then(([cpJson, eduBase, sauBase]) => {
+          wantsEmp ? fetchGeoJsonCached(`/dados_convertidos/${munSlug}/empresas_BASE.geojson`) : Promise.resolve(null),
+          wantsEdu ? fetchGeoJsonCached(`/dados_convertidos/${munSlug}/educacao_BASE.geojson`) : Promise.resolve(null),
+          wantsSau ? fetchGeoJsonCached(`/dados_convertidos/${munSlug}/saude_BASE.geojson`) : Promise.resolve(null),
+          wantsPat ? fetchGeoJsonCached(`/dados_convertidos/${munSlug}/patrimonio_BASE.geojson`) : Promise.resolve(null),
+          wantsPat ? rasterPromise : Promise.resolve(null),
+        ]).then(([cpJson, empBase, eduBase, sauBase, patBase, rasterData]) => {
           if (isCancelled) return
-          const cp = cpJson as unknown as { cotas: number[]; idx: { educacao?: number[]; saude?: number[] } } | null
-          if (!cp?.cotas) return
+          const cp = cpJson as unknown as {
+            cotas: number[]
+            idx: { empresas?: number[]; educacao?: number[]; saude?: number[] }
+          } | null
 
-          if (eduBase?.features && cp.idx.educacao) {
-            const atgEdu = eduBase.features.filter((_, i) => {
-              const k = cp.idx.educacao?.[i] ?? 0
-              return k > 0 && cp.cotas[k - 1] <= cota + 1e-4
-            })
-            setEduPoints({ type: "FeatureCollection", features: atgEdu })
+          const filtrarIdx = (base: GeoJSON.FeatureCollection | null, arr?: number[]) => {
+            if (!base?.features || !cp?.cotas || !arr) return null
+            return {
+              type: "FeatureCollection" as const,
+              features: base.features.filter((_, i) => {
+                const k = arr[i] ?? 0
+                return k > 0 && cp.cotas[k - 1] <= cota + 1e-4
+              }),
+            }
           }
 
-          if (sauBase?.features && cp.idx.saude) {
-            const atgSau = sauBase.features.filter((_, i) => {
-              const k = cp.idx.saude?.[i] ?? 0
-              return k > 0 && cp.cotas[k - 1] <= cota + 1e-4
-            })
-            setSauPoints({ type: "FeatureCollection", features: atgSau })
-          }
+          setEmpPoints(wantsEmp ? filtrarIdx(empBase, cp?.idx.empresas) : null)
+          setEduPoints(wantsEdu ? filtrarIdx(eduBase, cp?.idx.educacao) : null)
+          setSauPoints(wantsSau ? filtrarIdx(sauBase, cp?.idx.saude) : null)
+          setPatPoints(
+            wantsPat && rasterData
+              ? filterPointsByCotaRaster(patBase, rasterData.meta, rasterData.ix, cota)
+              : null
+          )
         })
       } else {
+        setEmpPoints(null)
         setEduPoints(null)
         setSauPoints(null)
+        setPatPoints(null)
       }
 
       return () => {
@@ -378,8 +491,15 @@ const MapSide = React.memo(function MapSide({
 
     if (!cenario || cenario === "(nenhum)") {
       setMancha(null)
+      setEmpPoints(null)
       setEduPoints(null)
       setSauPoints(null)
+      setPatPoints(null)
+      setLogradouros(null)
+      setQuadras(null)
+      setTerrenos(null)
+      setCobertura(null)
+      setAgricultura(null)
       return
     }
 
@@ -390,25 +510,63 @@ const MapSide = React.memo(function MapSide({
       if (!isCancelled) setMancha(data)
     })
 
-    if (showPoints) {
-      const eduUrl = `/dados_convertidos/${munSlug}/cenarios/educacao_ATINGIDOS_${sSlug}.geojson`
-      fetchGeoJsonCached(eduUrl).then((data) => {
-        if (!isCancelled) setEduPoints(data)
-      })
-
-      const sauUrl = `/dados_convertidos/${munSlug}/cenarios/saude_ATINGIDOS_${sSlug}.geojson`
-      fetchGeoJsonCached(sauUrl).then((data) => {
-        if (!isCancelled) setSauPoints(data)
+    if (wantsEmp || wantsEdu || wantsSau || wantsPat) {
+      Promise.all([
+        fetchGeoJsonCached(`/dados_convertidos/${munSlug}/cenarios_pontos.json`),
+        wantsEmp ? fetchGeoJsonCached(`/dados_convertidos/${munSlug}/empresas_BASE.geojson`) : Promise.resolve(null),
+        wantsEdu ? fetchGeoJsonCached(`/dados_convertidos/${munSlug}/educacao_BASE.geojson`) : Promise.resolve(null),
+        wantsSau ? fetchGeoJsonCached(`/dados_convertidos/${munSlug}/saude_BASE.geojson`) : Promise.resolve(null),
+        wantsPat ? fetchGeoJsonCached(`/dados_convertidos/${munSlug}/patrimonio_BASE.geojson`) : Promise.resolve(null),
+      ]).then(([idxJson, empBase, eduBase, sauBase, patBase]) => {
+        if (isCancelled) return
+        const idx = idxJson as unknown as CenariosPontosIndice | null
+        setEmpPoints(wantsEmp ? (atingidosDoIndice(idx, sSlug, "empresas", empBase) as GeoJSON.FeatureCollection | null) : null)
+        setEduPoints(wantsEdu ? (atingidosDoIndice(idx, sSlug, "educacao", eduBase) as GeoJSON.FeatureCollection | null) : null)
+        setSauPoints(wantsSau ? (atingidosDoIndice(idx, sSlug, "saude", sauBase) as GeoJSON.FeatureCollection | null) : null)
+        setPatPoints(wantsPat ? (atingidosDoIndice(idx, sSlug, "patrimonio", patBase) as GeoJSON.FeatureCollection | null) : null)
       })
     } else {
+      setEmpPoints(null)
       setEduPoints(null)
       setSauPoints(null)
+      setPatPoints(null)
     }
+
+    // Camadas territoriais/infra sob demanda
+    if (wantsLog) {
+      fetchGeoJsonCached(`/dados_convertidos/${munSlug}/cenarios/infra_logradouros_ATINGIDOS_${sSlug}.geojson`).then((d) => {
+        if (!isCancelled) setLogradouros(d)
+      })
+    } else setLogradouros(null)
+
+    if (wantsQua) {
+      fetchFgbCached(`/dados_convertidos/${munSlug}/cenarios/infra_quadras_ATINGIDOS_${sSlug}.fgb.gz`).then((d) => {
+        if (!isCancelled) setQuadras(d)
+      })
+    } else setQuadras(null)
+
+    if (wantsTer) {
+      fetchFgbCached(`/dados_convertidos/${munSlug}/cenarios/infra_terrenos_ATINGIDOS_${sSlug}.fgb.gz`).then((d) => {
+        if (!isCancelled) setTerrenos(d)
+      })
+    } else setTerrenos(null)
+
+    if (wantsCob) {
+      fetchFgbCached(`/dados_convertidos/${munSlug}/cenarios/cobertura_ATINGIDOS_${sSlug}.fgb.gz`).then((d) => {
+        if (!isCancelled) setCobertura(d)
+      })
+    } else setCobertura(null)
+
+    if (wantsAgr) {
+      fetchFgbCached(`/dados_convertidos/${munSlug}/cenarios/agricultura_ATINGIDOS_${sSlug}.fgb.gz`).then((d) => {
+        if (!isCancelled) setAgricultura(d)
+      })
+    } else setAgricultura(null)
 
     return () => {
       isCancelled = true
     }
-  }, [cenario, cota, color, showPoints])
+  }, [cenario, cota, color, wantsEmp, wantsEdu, wantsSau, wantsPat, wantsLog, wantsQua, wantsTer, wantsCob, wantsAgr])
 
   return (
     <div className="relative h-full w-full select-none">
@@ -465,14 +623,121 @@ const MapSide = React.memo(function MapSide({
           </Source>
         )}
 
+        {/* Agricultura atingida */}
+        {wantsAgr && agricultura && (
+          <Source id={`source-agr-${color}`} type="geojson" data={agricultura}>
+            <Layer
+              id={`layer-agr-fill-${color}`}
+              type="fill"
+              paint={{
+                "fill-color": COMPARE_LAYER_COLORS.agricultura,
+                "fill-opacity": 0.48,
+                "fill-outline-color": COMPARE_LAYER_COLORS.agricultura,
+              }}
+            />
+          </Source>
+        )}
+
+        {/* Cobertura da Terra atingida */}
+        {wantsCob && cobertura && (
+          <Source id={`source-cob-${color}`} type="geojson" data={cobertura}>
+            <Layer
+              id={`layer-cob-fill-${color}`}
+              type="fill"
+              paint={{
+                "fill-color": COMPARE_LAYER_COLORS.cobertura,
+                "fill-opacity": 0.4,
+                "fill-outline-color": COMPARE_LAYER_COLORS.cobertura,
+              }}
+            />
+          </Source>
+        )}
+
+        {/* Quadras atingidas */}
+        {wantsQua && quadras && (
+          <Source id={`source-qua-${color}`} type="geojson" data={quadras}>
+            <Layer
+              id={`layer-qua-fill-${color}`}
+              type="fill"
+              paint={{
+                "fill-color": COMPARE_LAYER_COLORS.quadras,
+                "fill-opacity": 0.28,
+                "fill-outline-color": COMPARE_LAYER_COLORS.quadras,
+              }}
+            />
+          </Source>
+        )}
+
+        {/* Terrenos atingidos */}
+        {wantsTer && terrenos && (
+          <Source id={`source-ter-${color}`} type="geojson" data={terrenos}>
+            <Layer
+              id={`layer-ter-fill-${color}`}
+              type="fill"
+              paint={{
+                "fill-color": COMPARE_LAYER_COLORS.terrenos,
+                "fill-opacity": 0.3,
+                "fill-outline-color": COMPARE_LAYER_COLORS.terrenos,
+              }}
+            />
+          </Source>
+        )}
+
+        {/* Logradouros atingidos */}
+        {wantsLog && logradouros && (
+          <Source id={`source-log-${color}`} type="geojson" data={logradouros}>
+            <Layer
+              id={`layer-log-line-${color}`}
+              type="line"
+              paint={{
+                "line-color": COMPARE_LAYER_COLORS.logradouros,
+                "line-width": 1.8,
+                "line-opacity": 0.85,
+              }}
+            />
+          </Source>
+        )}
+
+        {/* Empresas atingidas */}
+        {wantsEmp && empPoints && (
+          <Source id={`source-emp-${color}`} type="geojson" data={empPoints}>
+            <Layer
+              id={`layer-emp-${color}`}
+              type="circle"
+              paint={{
+                "circle-color": COMPARE_LAYER_COLORS.empresas,
+                "circle-radius": 3.2,
+                "circle-stroke-color": "#ffffff",
+                "circle-stroke-width": 0.9,
+              }}
+            />
+          </Source>
+        )}
+
+        {/* Patrimônio Histórico atingido */}
+        {wantsPat && patPoints && (
+          <Source id={`source-pat-${color}`} type="geojson" data={patPoints}>
+            <Layer
+              id={`layer-pat-${color}`}
+              type="circle"
+              paint={{
+                "circle-color": COMPARE_LAYER_COLORS.patrimonio,
+                "circle-radius": 4.5,
+                "circle-stroke-color": "#ffffff",
+                "circle-stroke-width": 1.5,
+              }}
+            />
+          </Source>
+        )}
+
         {/* Escolas atingidas */}
-        {showPoints && eduPoints && (
+        {wantsEdu && eduPoints && (
           <Source id={`source-edu-${color}`} type="geojson" data={eduPoints}>
             <Layer
               id={`layer-edu-${color}`}
               type="circle"
               paint={{
-                "circle-color": "#2da8cc",
+                "circle-color": COMPARE_LAYER_COLORS.educacao,
                 "circle-radius": 4.5,
                 "circle-stroke-color": "#ffffff",
                 "circle-stroke-width": 1.5,
@@ -482,13 +747,13 @@ const MapSide = React.memo(function MapSide({
         )}
 
         {/* Unidades de saúde atingidas */}
-        {showPoints && sauPoints && (
+        {wantsSau && sauPoints && (
           <Source id={`source-sau-${color}`} type="geojson" data={sauPoints}>
             <Layer
               id={`layer-sau-${color}`}
               type="circle"
               paint={{
-                "circle-color": "#e35d4b",
+                "circle-color": COMPARE_LAYER_COLORS.saude,
                 "circle-radius": 4.5,
                 "circle-stroke-color": "#ffffff",
                 "circle-stroke-width": 1.5,
@@ -517,6 +782,7 @@ export function ScenarioCompareMap({
   onClose,
   isFullScreen = false,
   showPoints: externalShowPoints,
+  onShowPointsChange,
   initialViewState: customInitialViewState,
 }: ScenarioCompareMapProps) {
   const [internalA, setInternalA] = useState<string>(
@@ -544,7 +810,31 @@ export function ScenarioCompareMap({
   }
 
   const [internalShowPoints, setInternalShowPoints] = useState(true)
+  const [showLegenda, setShowLegenda] = useState(true)
+  const [activeLayers, setActiveLayers] = useState<CompareLayerId[]>([
+    "empresas",
+    "saude",
+    "educacao",
+    "patrimonio",
+  ])
   const showPoints = externalShowPoints !== undefined ? externalShowPoints : internalShowPoints
+  const handleTogglePoints = () => {
+    const next = !showPoints
+    setInternalShowPoints(next)
+    onShowPointsChange?.(next)
+  }
+  const toggleLayer = (id: CompareLayerId) => {
+    const isPoint = POINT_LAYER_ITEMS.some((p) => p.id === id)
+    if (isPoint && !showPoints) {
+      setInternalShowPoints(true)
+      onShowPointsChange?.(true)
+      setActiveLayers((prev) => (prev.includes(id) ? prev : [...prev, id]))
+      return
+    }
+    setActiveLayers((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    )
+  }
 
   const mapRefA = useRef<MapRef | null>(null)
   const mapRefB = useRef<MapRef | null>(null)
@@ -802,11 +1092,11 @@ export function ScenarioCompareMap({
             {/* Toggle Pontos */}
             <button
               type="button"
-              onClick={() => setInternalShowPoints(!showPoints)}
-              className={`px-2 py-1 rounded text-[10px] font-bold border transition-colors ${
+              onClick={handleTogglePoints}
+              className={`px-2 py-1 rounded text-[10px] font-bold border transition-colors cursor-pointer ${
                 showPoints
-                  ? "bg-white/20 border-white/30 text-white"
-                  : "bg-white/5 border-white/10 text-white/60"
+                  ? "bg-white/20 border-white/30 text-white hover:bg-white/25"
+                  : "bg-white/5 border-white/10 text-white/60 hover:bg-white/10 hover:text-white"
               }`}
             >
               {showPoints ? "Ocultar Pontos" : "Exibir Pontos"}
@@ -839,6 +1129,7 @@ export function ScenarioCompareMap({
             initialViewState={initialViewState}
             onMove={onMoveA}
             showPoints={showPoints}
+            activeLayers={activeLayers}
           />
         }
         after={
@@ -850,6 +1141,7 @@ export function ScenarioCompareMap({
             initialViewState={initialViewState}
             onMove={onMoveB}
             showPoints={showPoints}
+            activeLayers={activeLayers}
           />
         }
         labels={[
@@ -865,6 +1157,143 @@ export function ScenarioCompareMap({
         introSweep={true}
         className="h-full w-full rounded-none border-0 aspect-auto"
       />
+
+      {/* ── Legenda recolhível e interativa no padrão do Dashboard (canto inferior direito, acima do Recentralizar) ── */}
+      <div className="absolute right-3.5 bottom-14 z-30 flex w-[196px] flex-col justify-end print:hidden">
+        <div
+          className="flex min-h-0 flex-col overflow-hidden rounded-[10px] border border-white/60 shadow-lg"
+          style={{
+            backgroundColor: "rgba(255,255,255,0.82)",
+            backdropFilter: "saturate(190%) blur(20px)",
+            WebkitBackdropFilter: "saturate(190%) blur(20px)",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setShowLegenda((p) => !p)}
+            aria-expanded={showLegenda}
+            className="flex w-full shrink-0 items-center justify-between gap-2 px-2.5 py-1.5 transition-colors hover:brightness-110 active:scale-[0.99] cursor-pointer"
+            style={{
+              background: "linear-gradient(135deg, #1E404A 0%, #255362 100%)",
+            }}
+          >
+            <span className="text-[9px] font-black tracking-wider text-white uppercase">
+              Legenda
+            </span>
+            <span className="text-white/80" style={{ fontSize: 9 }}>
+              {showLegenda ? "▼" : "▲"}
+            </span>
+          </button>
+          {showLegenda && (
+            <div className="flex max-h-[320px] flex-col gap-2 overflow-y-auto px-2.5 py-2 [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300">
+              {/* Manchas / Cotas */}
+              <div className="flex flex-col gap-1">
+                <div className="text-[8px] font-black tracking-wider uppercase text-[#6b7a69]">
+                  {modo === "cotas" ? "Cotas" : "Manchas"}
+                </div>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-[3px] border border-black/15"
+                    style={{ backgroundColor: "#055071" }}
+                  />
+                  <span className="truncate text-[9.5px] font-medium text-[#1E404A]">
+                    {modo === "cotas" && cotaA != null
+                      ? formatCotaDisplay(cotaA)
+                      : cenarioShortLabel(effectiveCenarioA)}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-[3px] border border-black/15"
+                    style={{ backgroundColor: "#c9402e" }}
+                  />
+                  <span className="truncate text-[9.5px] font-medium text-[#1E404A]">
+                    {modo === "cotas" && cotaB != null
+                      ? formatCotaDisplay(cotaB)
+                      : cenarioShortLabel(effectiveCenarioB)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Pontos (clique para ligar/desligar individualmente) */}
+              <div className="flex flex-col gap-1 border-t border-[#e2e5e2] pt-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[8px] font-black tracking-wider uppercase text-[#6b7a69]">
+                    Pontos
+                  </span>
+                  <span className="text-[7.5px] text-[#6b7a69]">clique p/ alternar</span>
+                </div>
+                {POINT_LAYER_ITEMS.map(({ id, label }) => {
+                  const ativo = showPoints && activeLayers.includes(id)
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => toggleLayer(id)}
+                      className={`flex items-center gap-1.5 min-w-0 rounded px-1 py-0.5 text-left transition-opacity cursor-pointer hover:bg-black/5 ${
+                        ativo ? "opacity-100" : "opacity-40"
+                      }`}
+                    >
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full border border-white shadow-xs"
+                        style={{ backgroundColor: COMPARE_LAYER_COLORS[id] }}
+                      />
+                      <span
+                        className={`truncate text-[9.5px] font-medium text-[#1E404A] ${
+                          ativo ? "" : "line-through"
+                        }`}
+                      >
+                        {label}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+
+              {/* Infraestrutura e Território (modo Cenários — carregamento sob demanda) */}
+              {modo !== "cotas" && (
+                <div className="flex flex-col gap-1 border-t border-[#e2e5e2] pt-2">
+                  <div className="text-[8px] font-black tracking-wider uppercase text-[#6b7a69]">
+                    Infra & Território
+                  </div>
+                  {TERRITORY_LAYER_ITEMS.map(({ id, label, tipo }) => {
+                    const ativo = activeLayers.includes(id)
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => toggleLayer(id)}
+                        className={`flex items-center gap-1.5 min-w-0 rounded px-1 py-0.5 text-left transition-opacity cursor-pointer hover:bg-black/5 ${
+                          ativo ? "opacity-100" : "opacity-45"
+                        }`}
+                      >
+                        {tipo === "line" ? (
+                          <span
+                            className="h-0.5 w-2.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: COMPARE_LAYER_COLORS[id] }}
+                          />
+                        ) : (
+                          <span
+                            className="h-2.5 w-2.5 shrink-0 rounded-[3px] border border-black/15"
+                            style={{ backgroundColor: COMPARE_LAYER_COLORS[id] }}
+                          />
+                        )}
+                        <span
+                          className={`truncate text-[9.5px] font-medium text-[#1E404A] ${
+                            ativo ? "" : "line-through"
+                          }`}
+                        >
+                          {label}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
 
       {/* ── Dica de navegação inferior ── */}
       <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 z-30 pointer-events-none rounded-full bg-slate-900/80 px-4 py-1.5 text-xs font-medium text-white/95 shadow-xl backdrop-blur-xl border border-white/20 flex items-center gap-2 whitespace-nowrap">

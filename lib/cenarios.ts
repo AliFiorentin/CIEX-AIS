@@ -2,7 +2,7 @@
 //
 // O par evento + intervenção vira um "cenário efetivo" (ex.: "Simulação de Setembro de 2023 – Diques"); o resto do app usa
 // esse nome como identificador de arquivo (scenarioSlug) igual aos demais cenários. Os nomes e slugs têm de bater com
-// scripts/cenarios_intervencao.py (o teste confere os 12 slugs).
+// pipeline/cenarios_intervencao.py (o teste confere os 12 slugs).
 
 export type IntervencaoId = "sem-intervencao" | "diques" | "diques-barragens"
 
@@ -125,7 +125,7 @@ export function eventoDoCodigo(
 
 /**
  * Raster de profundidade das simulações: as 12 compartilham limites e legenda. Os limites (NW, NE, SE, SW em
- * graus) são os `bounds` que scripts/converter_intervencoes.py grava em scripts/data/intervencoes_mancha_meta.json.
+ * graus) são os `bounds` que pipeline/converter_intervencoes.py grava em pipeline/data/intervencoes_mancha_meta.json.
  */
 export const ALTURA_SIMULACAO: {
   coords: [

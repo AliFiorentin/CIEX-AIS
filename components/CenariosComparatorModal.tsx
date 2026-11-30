@@ -567,6 +567,7 @@ export function CenariosComparatorModal({
         onCotaBChange={setChosenCotaB}
         isFullScreen={true}
         showPoints={showPoints}
+        onShowPointsChange={setShowPoints}
         onClose={() => setIsFullScreenMap(false)}
       />
     )
@@ -803,7 +804,7 @@ export function CenariosComparatorModal({
                     ? "border-white bg-white text-[#1E404A] shadow-xs"
                     : "border-white/20 bg-white/10 text-white/90 hover:bg-white/20 hover:border-white/35"
                 }`}
-                title={showPoints ? "Ocultar pontos no mapa" : "Exibir pontos de escolas e unidades de saúde"}
+                title={showPoints ? "Ocultar pontos no mapa" : "Exibir pontos (empresas, saúde, educação e patrimônio)"}
               >
                 <Layers size={12} strokeWidth={2.5} />
                 <span className="hidden md:inline">{showPoints ? "Pontos" : "Ocultos"}</span>
@@ -825,29 +826,29 @@ export function CenariosComparatorModal({
         {/* Content - 2 Colunas: Métricas & Danos (Esquerda) e Mapa com Swipe (Direita) */}
         <div className="min-h-0 flex-1 p-3 flex flex-col lg:flex-row gap-3 overflow-hidden bg-slate-100/60 backdrop-blur-md">
           {/* Coluna Esquerda: Métricas & Danos */}
-          <div className="w-full lg:w-[48%] xl:w-[46%] 2xl:w-[44%] flex flex-col min-h-0 bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+          <div className="w-full lg:w-[40%] xl:w-[37%] 2xl:w-[34%] lg:min-w-[420px] shrink-0 flex flex-col min-h-0 bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
             {/* Topo da Coluna */}
-            <div className="shrink-0 px-3.5 py-2.5 border-b border-slate-200/80 bg-slate-50/90 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <div className="p-1 rounded-md bg-[#1E404A]/10 text-[#1E404A]">
+            <div className="shrink-0 px-3 py-2 border-b border-slate-200/80 bg-slate-50/90 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="p-1 rounded-md bg-[#1E404A]/10 text-[#1E404A] shrink-0">
                   {leftTab === "graficos" ? <BarChart3 size={15} /> : <TableIcon size={15} />}
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="text-xs font-black text-slate-900 uppercase tracking-wide block">
                     Métricas & Danos
                   </span>
-                  <span className="text-[10px] text-slate-500 font-medium truncate block max-w-[320px]">
+                  <span className="text-[10px] text-slate-500 font-medium truncate block max-w-[200px] xl:max-w-[240px]">
                     {currentLabelA} vs {currentLabelB}
                   </span>
                 </div>
               </div>
 
               {/* Alternador de visualização: Gráficos & KPIs vs Tabela (Apple Segmented Control) */}
-              <div className="inline-flex rounded-full bg-slate-200/80 p-1 border border-slate-300/60 shadow-2xs backdrop-blur-sm">
+              <div className="inline-flex shrink-0 rounded-full bg-slate-200/80 p-0.5 border border-slate-300/60 shadow-2xs backdrop-blur-sm">
                 <button
                   type="button"
                   onClick={() => setLeftTab("graficos")}
-                  className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold active:scale-[0.97] transition-all duration-150 ${
+                  className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold active:scale-[0.97] transition-all duration-150 ${
                     leftTab === "graficos"
                       ? "bg-white text-[#1E404A] shadow-xs"
                       : "text-slate-600 hover:text-slate-900"
@@ -859,7 +860,7 @@ export function CenariosComparatorModal({
                 <button
                   type="button"
                   onClick={() => setLeftTab("tabela")}
-                  className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold active:scale-[0.97] transition-all duration-150 ${
+                  className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold active:scale-[0.97] transition-all duration-150 ${
                     leftTab === "tabela"
                       ? "bg-white text-[#1E404A] shadow-xs"
                       : "text-slate-600 hover:text-slate-900"
@@ -1319,6 +1320,7 @@ export function CenariosComparatorModal({
               onCotaAChange={setChosenCotaA}
               onCotaBChange={setChosenCotaB}
               showPoints={showPoints}
+              onShowPointsChange={setShowPoints}
               isFullScreen={false}
             />
           </div>

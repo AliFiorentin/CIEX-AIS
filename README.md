@@ -35,7 +35,7 @@ A aplicação é um dashboard de página única construído com **Next.js + Type
 | **Logradouros** | Prefeitura de Rio Grande | Arruamento com atributos de drenagem e iluminação pública |
 | **Quadras** | Prefeitura de Rio Grande | Quadras urbanas com código e área |
 | **Terrenos** | Prefeitura de Rio Grande | Lotes com informações de saneamento (água, esgoto, coleta de lixo) |
-| **Patrimônio Histórico** | Levantamento de Patrimônio Histórico — Rio Grande/RS | Bens tombados/inventariados (355 pontos) com nome, endereço e tipologia arquitetônica |
+| **Patrimônio Histórico** | PMRG / SMPLANH (Secretaria de Município de Coordenação, Planejamento, Habitação e Regularização Fundiária) | 144 bens tombados/inventariados nomeados com endereço e tipologia arquitetônica |
 | **Uso e Cobertura da Terra** | MapBiomas Coleção 10 (2024) | Classes: Silvicultura, Campo Alagado, Formação Campestre, Mosaico de Usos, Restinga Arbórea, Restinga Herbácea |
 | **Agricultura** | MapBiomas Coleção 10 (2024) | Culturas: Soja, Arroz, Outras Lavouras Temporárias |
 | **População** | WorldPop | Grade populacional (hab./pixel) renderizada como heatmap raster; população total e atingida por cenário pré-computadas |
@@ -112,7 +112,7 @@ A área de cada feição vetorial $f_i$ é calculada pelo `@turf/turf` (elipsoid
 
 $$a_i = \frac{\text{area}(f_i)}{10000}$$
 
-O ruído de vetorização do raster MapBiomas (fragmentos $< 0{,}5\;\text{ha}$) é removido offline, polígono a polígono e em hectares reais (EPSG:31982), por `scripts/filtro_ruido.py`, antes de dissolver por classe; o navegador não aplica mais corte. A área total atingida por classe ou cultura $k$ é:
+O ruído de vetorização do raster MapBiomas (fragmentos $< 0{,}5\;\text{ha}$) é removido offline, polígono a polígono e em hectares reais (EPSG:31982), por `pipeline/filtro_ruido.py`, antes de dissolver por classe; o navegador não aplica mais corte. A área total atingida por classe ou cultura $k$ é:
 
 $$A_k = \sum_{\substack{i \,\in\, \hat{N},\; k_i = k}} a_i \qquad \%\,\text{área}_k = \frac{A_{k,\,\hat{N}}}{A_{k,\,N}} \times 100$$
 
@@ -130,13 +130,13 @@ $$\%\,\text{pop. atingida} = \frac{\text{pop. atingida}}{\text{pop. total}} \tim
 
 O KPI de população é lido diretamente desse JSON (não é recalculado no cliente). A imagem raster (`populacao.png`) é posicionada pelas quatro coordenadas de canto presentes no JSON. A camada é ligada e desligada pelo botão "População" no cabeçalho do mapa; a legenda (gradiente de densidade) e o KPI no painel acompanham o cenário.
 
-**População atingida.** Setembro de 2023, Maio de 2024 e Maio de 2024 + 50% (cenários originais) têm valor exato de uma base externa (raster de 100 m). As 12 simulações e o 16/05/2024 (Nível da Lagoa + Chuva Acumulada) são **calculados** pelo CIEX com `scripts/calcular_populacao_intervencoes.py`, que soma o raster WorldPop 2024 de 100 m (`RAW/populacao/bra_pop_2024_CN_100m_R2025A_v1.tif`) dentro da mancha e do limite municipal, método idêntico ao da origem (validado: 7.987, 23.150 e 80.046 hab. contra 7.844, 23.058 e 80.124 exatos, diferença de 0,1% a 1,8%). O 16/05/2024 dá 18.553 hab. (9,4%); antes era uma estimativa por proxy do `populacao.png` (18.000, faixa de 15.900 a 19.000), aposentada. Um teste com o raster de densidade a ~1 km (`scripts/gerar_populacao_atingida.py`, variável `POP_RASTER`) foi descartado: manchas pequenas dependem de poucos pixels de 1 km² (Setembro de 2023 saía 15,5% contra 4,0% exato).
+**População atingida.** Setembro de 2023, Maio de 2024 e Maio de 2024 + 50% (cenários originais) têm valor exato de uma base externa (raster de 100 m). As 12 simulações e o 16/05/2024 (Nível da Lagoa + Chuva Acumulada) são **calculados** pelo CIEX com `pipeline/calcular_populacao_intervencoes.py`, que soma o raster WorldPop 2024 de 100 m (`dados/raw/populacao/bra_pop_2024_CN_100m_R2025A_v1.tif`) dentro da mancha e do limite municipal, método idêntico ao da origem (validado: 7.987, 23.150 e 80.046 hab. contra 7.844, 23.058 e 80.124 exatos, diferença de 0,1% a 1,8%). O 16/05/2024 dá 18.553 hab. (9,4%); antes era uma estimativa por proxy do `populacao.png` (18.000, faixa de 15.900 a 19.000), aposentada. Um teste com o raster de densidade a ~1 km (`pipeline/gerar_populacao_atingida.py`, variável `POP_RASTER`) foi descartado: manchas pequenas dependem de poucos pixels de 1 km² (Setembro de 2023 saía 15,5% contra 4,0% exato).
 
-**População por cota (Simulação por Cotas).** `scripts/calcular_populacao_cotas.py` aplica o mesmo método às máscaras molhado/seco de cada cota do pico de 21/05/2024 (união das bacias, valor acumulado entre cotas) e grava `Rio Grande.cotas.por_cota` em `populacao_atingida.json`: 7 hab. a 1,0 m; 2.192 a 1,5 m; 8.716 a 2,0 m; 19.869 a 2,5 m; 22.136 hab. (11,2%) a 2,6215 m. O card de população do Resumo acompanha a cota em exibição (`popAtingidaNaCota` em `lib/cotas.ts`).
+**População por cota (Simulação por Cotas).** `pipeline/calcular_populacao_cotas.py` aplica o mesmo método às máscaras molhado/seco de cada cota do pico de 21/05/2024 (união das bacias, valor acumulado entre cotas) e grava `Rio Grande.cotas.por_cota` em `populacao_atingida.json`: 7 hab. a 1,0 m; 2.192 a 1,5 m; 8.716 a 2,0 m; 19.869 a 2,5 m; 22.136 hab. (11,2%) a 2,6215 m. O card de população do Resumo acompanha a cota em exibição (`popAtingidaNaCota` em `lib/cotas.ts`).
 
 #### Manchas de altura da lâmina d'água (Nível da Lagoa + Chuva Acumulada)
 
-Um cenário adicional que combina duas simulações entregues como rasters de profundidade por bacia hidrográfica pela plataforma Economia Azul (GPEA/FURG), com estilo de visualização definido em QGIS (`.qml`). Processado por `scripts/converter_manchas_altura.py` (não altera os conversores dos demais cenários) e tratado como um cenário comum no restante do pipeline — mesma junção espacial `intersects`/`overlay` da seção 1, mesmos indicadores por setor da seção 2. A área atingida final é a **união** das duas simulações.
+Um cenário adicional que combina duas simulações entregues como rasters de profundidade por bacia hidrográfica pela plataforma Economia Azul (GPEA/FURG), com estilo de visualização definido em QGIS (`.qml`). Processado por `pipeline/converter_manchas_altura.py` (não altera os conversores dos demais cenários) e tratado como um cenário comum no restante do pipeline — mesma junção espacial `intersects`/`overlay` da seção 1, mesmos indicadores por setor da seção 2. A área atingida final é a **união** das duas simulações.
 
 **Nível da Lagoa – 16/05/2024, 20h.** Simulação de elevação do nível da lagoa. Fonte: mosaico dos rasters de profundidade das bacias 1–5 e 7 (`profundidade_Valor_21_cm_pontosNaMao.tif`, EPSG:31982, ~1 m/pixel). Cada pixel é a profundidade da lâmina d'água em cm. Rampa de cor (extraída do `.qml`, `classificationMode="DISCRETE"`):
 
@@ -160,7 +160,7 @@ O limiar **≥ 45 cm** (primeira classe visível do `.qml`) entra na área ating
 
 **Perdas Operacionais, Danos Físicos e cotas.** A antiga página `/danos` (duas abas) virou duas páginas: `/perdas-operacionais` (perdas DaLA) e `/danos-fisicos` (exposição por cota; sem R$ de dano, porque as máscaras de Rio Grande não têm profundidade). `/perdas`, `/danos` e `/danos?aba=fisico` redirecionam para elas (`next.config.mjs`). O cenário "Simulação por Cotas" anima a água por cota (1,00 a 2,6215 m) a partir de arquivos de uma fonte externa ao CIEX. O cálculo de perdas normaliza o CNAE para 5 dígitos.
 
-**Simulações com intervenção (Seção 12 da Metodologia).** 12 cenários (4 eventos × sem intervenção, diques e diques + barragens) a partir de rasters de profundidade do modelo TELEMAC. Os originais ficam em `../RAW/` (organizados por `scripts/organizar_raw.py`); `scripts/converter_intervencoes.py` gera as manchas (profundidade ≥ 10 cm) e os `*_ATINGIDOS_*`; `scripts/gerar_comparativo_intervencoes.py` calcula o dano evitado (`intervencoes_comparativo.json`), com perdas DaLA (`calcular_perdas_rio_grande.py --intervencoes`) e exposição em R$ (`valor_reposicao.py`, validada contra o CLIMADA). Na interface: seletor **Intervenção** no cabeçalho, aba **Dano Evitado** no Painel (no lugar do Resumo) e blocos de intervenções nas duas páginas de danos; a lógica fica em `lib/cenarios.ts`.
+**Simulações com intervenção (Seção 12 da Metodologia).** 12 cenários (4 eventos × sem intervenção, diques e diques + barragens) a partir de rasters de profundidade do modelo TELEMAC. Os originais ficam em `../dados/raw/` (organizados por `pipeline/organizar_raw.py`); `pipeline/converter_intervencoes.py` gera as manchas (profundidade ≥ 10 cm) e os `*_ATINGIDOS_*`; `pipeline/gerar_comparativo_intervencoes.py` calcula o dano evitado (`intervencoes_comparativo.json`), com perdas DaLA (`pipeline/calcular_perdas_rio_grande.py --intervencoes`) e exposição em R$ (`pipeline/valor_reposicao.py`, validada contra o CLIMADA). Na interface: seletor **Intervenção** no cabeçalho, aba **Dano Evitado** no Painel (no lugar do Resumo) e blocos de intervenções nas duas páginas de danos; a lógica fica em `lib/cenarios.ts`.
 
 **Renderização.** Diferente dos demais cenários (preenchimento de cor única + contorno), este cenário é exibido como imagem raster colorida (`Source type="image"`), preservando o gradiente/classificação original — ver `ALTURA_MANCHAS` em [app/page.tsx](app/page.tsx).
 
@@ -254,7 +254,7 @@ pnpm format     # Prettier
 2. Adicione o nome do cenário ao array `CENARIOS` em `app/page.tsx`.
 3. Coloque os arquivos em `public/dados_convertidos/rio_grande/cenarios/`.
 
-Para uma nova **simulação com intervenção**, coloque os rasters em `RAW/simulacoes-intervencoes/AAAA-MM-DD/<variante>/bacia{N}.tif`, acrescente o evento em `scripts/cenarios_intervencao.py` e em `lib/cenarios.ts` (o teste confere que os slugs de Python e TypeScript batem) e rode os quatro scripts de intervenção, na ordem: `converter_intervencoes.py`, `gerar_infra_stats.py`, `calcular_perdas_rio_grande.py --intervencoes` e `gerar_comparativo_intervencoes.py`.
+Para uma nova **simulação com intervenção**, coloque os rasters em `dados/raw/simulacoes-intervencoes/AAAA-MM-DD/<variante>/bacia{N}.tif`, acrescente o evento em `pipeline/cenarios_intervencao.py` e em `lib/cenarios.ts` (o teste confere que os slugs de Python e TypeScript batem) e rode os quatro scripts de intervenção, na ordem: `python pipeline/converter_intervencoes.py`, `python pipeline/gerar_infra_stats.py`, `python pipeline/calcular_perdas_rio_grande.py --intervencoes` e `python pipeline/gerar_comparativo_intervencoes.py`.
 
 ---
 
@@ -272,7 +272,7 @@ public/
     rio_grande/     — GeoJSON, FGB e populacao.png prontos para consumo pelo browser
 ```
 
-> Os conversores Python (GeoPandas/Rasterio), seus testes e a documentação de processo ficam em `scripts/` (`converter_*.py`, `gerar_*.py`, `sincronizar_dados_externos.py`, `tests/`) e `docs/` (`dados-externos-rio-grande.md`, `auditoria-2026-11-08.md`, `sensibilidade-limiares-mancha-16-05.md`). Os insumos grandes (rasters do MapBiomas e outros) não estão no git: veja `scripts/data/LEIA-ME.md`. `pnpm test` roda os testes de `lib/` e os de `scripts/tests/`.
+> Os conversores Python (GeoPandas/Rasterio), seus testes e a documentação de processo ficam em `pipeline/` na raiz do projeto (`converter_*.py`, `gerar_*.py`, `sincronizar_dados_externos.py`, `tests/`) e `docs/` (`dados-externos-rio-grande.md`, `auditoria-2026-11-08.md`, `sensibilidade-limiares-mancha-16-05.md`). Os insumos grandes (rasters do MapBiomas e outros) não estão no git: veja `pipeline/data/LEIA-ME.md`. `pnpm test` roda os testes de `lib/` e os de `pipeline/tests/`.
 
 ---
 
