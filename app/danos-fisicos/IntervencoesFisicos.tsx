@@ -1,7 +1,12 @@
 "use client"
 
 import { Section, DataTable, Note } from "@/components/doc-kit"
-import { INTERVENCOES, nomeDoEvento, type IntervencaoId } from "@/lib/cenarios"
+import {
+  INTERVENCOES,
+  nomeDoEvento,
+  nomeEfetivo,
+  type IntervencaoId,
+} from "@/lib/cenarios"
 import {
   formatarEvitado,
   type Comparativo,
@@ -11,6 +16,7 @@ import {
 } from "@/lib/comparativo"
 import { AVISO_BASES } from "@/lib/avisos"
 import { fmtBRL, formatoBr, compactoBr } from "@/lib/formatos"
+import { resultadoDoCenario, type ResidenciasResumo } from "@/lib/residencias"
 import { GraficoBarrasAgrupadas } from "../danos/GraficosDanos"
 
 // Faixas de profundidade (cm) do raster das simulações; as cores são as do mapa.
@@ -89,9 +95,11 @@ function BarraFaixas({ ind, maximo }: { ind: Indicadores; maximo: number }) {
  */
 export function IntervencoesFisicos({
   comparativo,
+  residencias = null,
   num,
 }: {
   comparativo: Comparativo | null
+  residencias?: ResidenciasResumo | null
   num: number
 }) {
   const exposicao = !!comparativo?.exposicao_disponivel
@@ -212,6 +220,7 @@ export function IntervencoesFisicos({
                         "Variante",
                         ...(exposicao ? ["Exposição (teto)"] : []),
                         ...(populacao ? ["População"] : []),
+                        ...(residencias ? ["Domicílios", "Dano res. (CEPAL)"] : []),
                         "Empresas",
                         "Escolas",
                         "Unid. de saúde",
@@ -227,6 +236,31 @@ export function IntervencoesFisicos({
                             : (vid as IntervencaoAtiva)
                         const ed = (chave: string) =>
                           ativa ? ev.evitado[ativa][chave] : undefined
+                        const resBase = residencias
+                          ? resultadoDoCenario(
+                              residencias,
+                              nomeEfetivo(nomeDoEvento(id), "sem-intervencao"),
+                              { ativo: false, k: 0 }
+                            )
+                          : null
+                        const resVar = residencias
+                          ? resultadoDoCenario(
+                              residencias,
+                              nomeEfetivo(nomeDoEvento(id), vid),
+                              { ativo: false, k: 0 }
+                            )
+                          : null
+                        const evitRes = (
+                          campo: "domicilios" | "dano_brl"
+                        ) => {
+                          if (!ativa || !resBase || !resVar) return undefined
+                          const b = resBase[campo]
+                          const c = resVar[campo]
+                          return {
+                            valor: b - c,
+                            pct: b === 0 ? null : (b - c) / b,
+                          }
+                        }
                         return [
                           <span
                             key="v"
@@ -251,6 +285,21 @@ export function IntervencoesFisicos({
                                   key="pop"
                                   valor={ind.populacao ?? 0}
                                   evitado={ed("populacao")}
+                                />,
+                              ]
+                            : []),
+                          ...(residencias
+                            ? [
+                                <Celula
+                                  key="res-dom"
+                                  valor={resVar?.domicilios ?? 0}
+                                  evitado={evitRes("domicilios")}
+                                />,
+                                <Celula
+                                  key="res-dano"
+                                  valor={resVar?.dano_brl ?? 0}
+                                  evitado={evitRes("dano_brl")}
+                                  brl
                                 />,
                               ]
                             : []),
@@ -301,6 +350,13 @@ export function IntervencoesFisicos({
                       {fmtBRL(base.exposicao_empresas ?? 0)}, educação{" "}
                       {fmtBRL(base.exposicao_educacao ?? 0)}, saúde{" "}
                       {fmtBRL(base.exposicao_saude ?? 0)}.
+                    </p>
+                  )}
+                  {residencias && (
+                    <p className="text-[10px] text-slate-500">
+                      Domicílios atingidos e dano residencial pela média CEPAL
+                      de 2024 (extrapolação) — mantidos separados da exposição
+                      física (CUB).
                     </p>
                   )}
                 </div>

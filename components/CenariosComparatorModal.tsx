@@ -167,7 +167,15 @@ function fmtDelta(diff: number, isPercent = false): string {
   return `${sign}${fmtBRL(diff)}`
 }
 
-function DeltaBadge({ diff, pct }: { diff: number; pct: number }) {
+function DeltaBadge({
+  diff,
+  pct,
+  stacked = false,
+}: {
+  diff: number
+  pct: number
+  stacked?: boolean
+}) {
   if (Math.abs(diff) < 1e-4) {
     return (
       <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-slate-100 text-slate-600 whitespace-nowrap shrink-0">
@@ -176,6 +184,25 @@ function DeltaBadge({ diff, pct }: { diff: number; pct: number }) {
     )
   }
   const isIncrease = diff > 0
+  const absVal = `${diff > 0 ? "+" : ""}${compactoBr(diff, 1)}`
+  if (stacked) {
+    return (
+      <div className="flex flex-col items-end gap-0.5 shrink-0">
+        <span
+          className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9.5px] font-bold tabular-nums whitespace-nowrap ${
+            isIncrease
+              ? "bg-red-50 text-red-700 border border-red-200/60"
+              : "bg-emerald-50 text-emerald-700 border border-emerald-200/60"
+          }`}
+        >
+          {isIncrease ? "▲" : "▼"} {fmtDelta(pct, true)}
+        </span>
+        <span className="text-[9px] font-semibold text-slate-500 tabular-nums whitespace-nowrap pr-0.5">
+          {absVal}
+        </span>
+      </div>
+    )
+  }
   return (
     <span
       className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9.5px] font-bold tabular-nums whitespace-nowrap shrink-0 ${
@@ -184,7 +211,7 @@ function DeltaBadge({ diff, pct }: { diff: number; pct: number }) {
           : "bg-emerald-50 text-emerald-700 border border-emerald-200/60"
       }`}
     >
-      {isIncrease ? "▲" : "▼"} {fmtDelta(pct, true)} ({diff > 0 ? "+" : ""}{compactoBr(diff, 1)})
+      {isIncrease ? "▲" : "▼"} {fmtDelta(pct, true)} ({absVal})
     </span>
   )
 }
@@ -526,6 +553,9 @@ export function CenariosComparatorModal({
     )
   }
 
+  const TABLE_GRID_COLS =
+    "grid-cols-[minmax(0,1.45fr)_minmax(66px,0.8fr)_minmax(66px,0.8fr)_minmax(72px,0.85fr)]"
+
   const renderTableRow = (
     titulo: string,
     icone: React.ReactNode,
@@ -544,16 +574,22 @@ export function CenariosComparatorModal({
     }
 
     return (
-      <div className="grid grid-cols-[minmax(190px,1.4fr)_minmax(85px,0.85fr)_minmax(85px,0.85fr)_minmax(150px,1.2fr)] items-center gap-2.5 py-2 px-3.5 border-b border-slate-100 hover:bg-slate-50/70 transition-colors text-xs">
+      <div
+        className={`grid ${TABLE_GRID_COLS} items-center gap-2 py-2 px-2.5 border-b border-slate-100 hover:bg-slate-50/70 transition-colors text-[11px]`}
+      >
         <div className="flex items-center gap-1.5 min-w-0">
           <span className="text-slate-500 shrink-0">{icone}</span>
-          <span className="font-semibold text-slate-700 truncate whitespace-nowrap">{titulo}</span>
+          <span className="font-semibold text-slate-700 leading-tight">
+            {titulo}
+          </span>
           {metricKey && (
-            <MetricInfoPopover
-              metricKey={metricKey}
-              corIcone="#1E404A"
-              iconSize={10}
-            />
+            <span className="shrink-0">
+              <MetricInfoPopover
+                metricKey={metricKey}
+                corIcone="#1E404A"
+                iconSize={10}
+              />
+            </span>
           )}
         </div>
         <div className="text-right font-medium text-slate-800 tabular-nums whitespace-nowrap">
@@ -562,8 +598,8 @@ export function CenariosComparatorModal({
         <div className="text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
           {formatValue(valB)}
         </div>
-        <div className="flex justify-end items-center pr-1">
-          <DeltaBadge diff={diff} pct={pctDiff} />
+        <div className="flex justify-end items-center">
+          <DeltaBadge diff={diff} pct={pctDiff} stacked />
         </div>
       </div>
     )
@@ -1037,11 +1073,17 @@ export function CenariosComparatorModal({
                           <span className="text-sm font-black text-slate-800">
                             {fmtBRL(metricsA.exposicaoTotal)}
                           </span>
+                          <span className="text-[8.5px] text-slate-400 block truncate">
+                            + CEPAL res.: {fmtBRL(metricsA.danoResidencial)}
+                          </span>
                         </div>
                         <div className="border-l border-slate-100 pl-2">
                           <span className="text-[9px] text-slate-400 block truncate font-medium">Lado B</span>
                           <span className="text-sm font-black text-blue-800">
                             {fmtBRL(metricsB.exposicaoTotal)}
+                          </span>
+                          <span className="text-[8.5px] text-slate-400 block truncate">
+                            + CEPAL res.: {fmtBRL(metricsB.danoResidencial)}
                           </span>
                         </div>
                       </div>
@@ -1195,7 +1237,7 @@ export function CenariosComparatorModal({
                         "saude"
                       )}
                       {renderVisualBar(
-                        "Domicílios Atingidos (CNEFE)",
+                        "Domicílios Atingidos",
                         <House size={13} />,
                         metricsA.domicilios,
                         metricsB.domicilios,
@@ -1307,34 +1349,32 @@ export function CenariosComparatorModal({
               ) : (
                 /* Modo Tabela */
                 <div className="rounded-xl border border-slate-200 overflow-hidden bg-white shadow-2xs">
-                  <div className="overflow-x-auto">
-                    <div className="min-w-[530px]">
-                      <div className="grid grid-cols-[minmax(190px,1.4fr)_minmax(85px,0.85fr)_minmax(85px,0.85fr)_minmax(150px,1.2fr)] items-center gap-2.5 py-2 px-3.5 bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-500">
-                        <div className="whitespace-nowrap">Indicador</div>
-                        <div className="text-right whitespace-nowrap">Lado A</div>
-                        <div className="text-right whitespace-nowrap">Lado B</div>
-                        <div className="text-right whitespace-nowrap pr-1">Delta</div>
-                      </div>
-                      {renderTableRow("Impacto Total Combinado", <Scale size={12} />, metricsA.impactoTotal, metricsB.impactoTotal, "impacto_total", true)}
-                      {renderTableRow("População Atingida", <Users size={12} />, metricsA.populacao, metricsB.populacao, "populacao", false, " hab")}
-                      {renderTableRow("Área Inundada", <MapPin size={12} />, metricsA.areaHa, metricsB.areaHa, "area_atingida", false, " ha")}
-                      {renderTableRow("Empresas Atingidas", <Building2 size={12} />, metricsA.empresas, metricsB.empresas, "empresas_vab")}
-                      {renderTableRow("Escolas Atingidas", <GraduationCap size={12} />, metricsA.escolas, metricsB.escolas, "educacao")}
-                      {renderTableRow("Unidades de Saúde", <HeartPulse size={12} />, metricsA.saude, metricsB.saude, "saude")}
-                      {renderTableRow("Domicílios Atingidos (CNEFE)", <House size={12} />, metricsA.domicilios, metricsB.domicilios, "residencias")}
-                      {renderTableRow("Terrenos / Imóveis", <LandPlot size={12} />, metricsA.terrenos, metricsB.terrenos, "edificacoes")}
-                      {renderTableRow("Perdas Operacionais DaLA", <TrendingDown size={12} />, metricsA.perdasTotal, metricsB.perdasTotal, "perdas_operacionais", true)}
-                      {renderTableRow("  • VAB Empresas", <Building2 size={12} />, metricsA.perdasEmpresas, metricsB.perdasEmpresas, "empresas_vab", true)}
-                      {renderTableRow("  • Educação", <GraduationCap size={12} />, metricsA.perdasEducacao, metricsB.perdasEducacao, "educacao", true)}
-                      {renderTableRow("  • Saúde (SUS)", <HeartPulse size={12} />, metricsA.perdasSaude, metricsB.perdasSaude, "saude", true)}
-                      {renderTableRow("  • Agricultura", <Sprout size={12} />, metricsA.perdasAgricultura, metricsB.perdasAgricultura, "agricultura", true)}
-                      {renderTableRow("Exposição Física (CUB)", <Waves size={12} />, metricsA.exposicaoTotal, metricsB.exposicaoTotal, "danos_fisicos", true)}
-                      {renderTableRow("  • Empresas", <Building2 size={12} />, metricsA.exposicaoEmpresas, metricsB.exposicaoEmpresas, "danos_fisicos", true)}
-                      {renderTableRow("  • Educação", <GraduationCap size={12} />, metricsA.exposicaoEducacao, metricsB.exposicaoEducacao, "danos_fisicos", true)}
-                      {renderTableRow("  • Saúde", <HeartPulse size={12} />, metricsA.exposicaoSaude, metricsB.exposicaoSaude, "danos_fisicos", true)}
-                      {renderTableRow("Dano Residencial (CEPAL · separado)", <House size={12} />, metricsA.danoResidencial, metricsB.danoResidencial, "residencias", true)}
-                    </div>
+                  <div
+                    className={`grid ${TABLE_GRID_COLS} items-center gap-2 py-2 px-2.5 bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-500`}
+                  >
+                    <div className="whitespace-nowrap">Indicador</div>
+                    <div className="text-right whitespace-nowrap">Lado A</div>
+                    <div className="text-right whitespace-nowrap">Lado B</div>
+                    <div className="text-right whitespace-nowrap">Delta</div>
                   </div>
+                  {renderTableRow("Impacto Total Combinado", <Scale size={12} />, metricsA.impactoTotal, metricsB.impactoTotal, "impacto_total", true)}
+                  {renderTableRow("População Atingida", <Users size={12} />, metricsA.populacao, metricsB.populacao, "populacao", false, " hab")}
+                  {renderTableRow("Área Inundada", <MapPin size={12} />, metricsA.areaHa, metricsB.areaHa, "area_atingida", false, " ha")}
+                  {renderTableRow("Empresas Atingidas", <Building2 size={12} />, metricsA.empresas, metricsB.empresas, "empresas_vab")}
+                  {renderTableRow("Escolas Atingidas", <GraduationCap size={12} />, metricsA.escolas, metricsB.escolas, "educacao")}
+                  {renderTableRow("Unidades de Saúde", <HeartPulse size={12} />, metricsA.saude, metricsB.saude, "saude")}
+                  {renderTableRow("Domicílios Atingidos", <House size={12} />, metricsA.domicilios, metricsB.domicilios, "residencias")}
+                  {renderTableRow("Terrenos / Imóveis", <LandPlot size={12} />, metricsA.terrenos, metricsB.terrenos, "edificacoes")}
+                  {renderTableRow("Perdas Operacionais DaLA", <TrendingDown size={12} />, metricsA.perdasTotal, metricsB.perdasTotal, "perdas_operacionais", true)}
+                  {renderTableRow("  • VAB Empresas", <Building2 size={12} />, metricsA.perdasEmpresas, metricsB.perdasEmpresas, "empresas_vab", true)}
+                  {renderTableRow("  • Educação", <GraduationCap size={12} />, metricsA.perdasEducacao, metricsB.perdasEducacao, "educacao", true)}
+                  {renderTableRow("  • Saúde (SUS)", <HeartPulse size={12} />, metricsA.perdasSaude, metricsB.perdasSaude, "saude", true)}
+                  {renderTableRow("  • Agricultura", <Sprout size={12} />, metricsA.perdasAgricultura, metricsB.perdasAgricultura, "agricultura", true)}
+                  {renderTableRow("Exposição Física (CUB)", <Waves size={12} />, metricsA.exposicaoTotal, metricsB.exposicaoTotal, "danos_fisicos", true)}
+                  {renderTableRow("  • Empresas", <Building2 size={12} />, metricsA.exposicaoEmpresas, metricsB.exposicaoEmpresas, "danos_fisicos", true)}
+                  {renderTableRow("  • Educação", <GraduationCap size={12} />, metricsA.exposicaoEducacao, metricsB.exposicaoEducacao, "danos_fisicos", true)}
+                  {renderTableRow("  • Saúde", <HeartPulse size={12} />, metricsA.exposicaoSaude, metricsB.exposicaoSaude, "danos_fisicos", true)}
+                  {renderTableRow("Dano Residencial (CEPAL · separado)", <House size={12} />, metricsA.danoResidencial, metricsB.danoResidencial, "residencias", true)}
                 </div>
               )}
             </div>
