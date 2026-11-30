@@ -32,6 +32,7 @@ const INDICE: [string, string][] = [
   ["#agricultura", "4. Agricultura e Cobertura da Terra"],
   ["#educacao", "5. Educação"],
   ["#saude", "6. Saúde"],
+  ["#residencias", "6A. Residências"],
   ["#patrimonio", "7. Patrimônio Histórico"],
   ["#infraestrutura", "8. Infraestrutura"],
   ["#populacao", "9. População Exposta"],
@@ -1201,6 +1202,87 @@ export function MetodologiaContent({
                 [
                   "DataSUS: Produção Ambulatorial SIA/SUS",
                   "https://datasus.saude.gov.br/acesso-a-informacao/producao-ambulatorial-sia-sus",
+                ],
+              ]}
+            />
+          </Section>
+
+          {/* ═══ 6A. RESIDÊNCIAS ═══ */}
+          <Section
+            id="residencias"
+            num="6A"
+            title="Residências: Domicílios Atingidos e Dano (CEPAL)"
+          >
+            <p>
+              Os domicílios vêm do Cadastro Nacional de Endereços para Fins
+              Estatísticos (CNEFE) do Censo Demográfico 2022 (IBGE), filtrado
+              para a espécie <strong>domicílio particular</strong> (
+              <code>COD_ESPECIE = 1</code>): <strong>102.802 domicílios</strong>{" "}
+              em Rio Grande (<strong>86.596</strong> casas e outros e{" "}
+              <strong>16.206</strong> apartamentos, identificados por{" "}
+              <code>COD_TIPO_ESPECI = 103</code>). O cadastro inclui domicílios
+              vagos e de uso ocasional. Um domicílio é atingido quando a sua
+              coordenada está dentro do polígono do cenário.
+            </p>
+            <p className="mt-3">
+              O dano residencial usa o valor médio por moradia afetada da
+              avaliação da CEPAL para a enchente de maio/2024 em Rio Grande,
+              separado em estrutura e bens domésticos (valores correntes de
+              2024):
+            </p>
+            <MathBlock
+              exprs={[
+                {
+                  tex: "\\text{dano} = n_{\\text{atingidos}} \\times \\dfrac{\\text{dano CEPAL de Rio Grande}}{\\text{moradias afetadas (CEPAL)}}",
+                },
+              ]}
+            />
+            <DataTable
+              rows={[
+                [
+                  "Município",
+                  "Moradias afetadas (CEPAL)",
+                  "Estrutura (R$ mil)",
+                  "Bens (R$ mil)",
+                  "R$ por moradia",
+                ],
+                [
+                  "Rio Grande",
+                  "36.340",
+                  "434.778",
+                  "178.248",
+                  "16.869,18",
+                ],
+              ]}
+            />
+            <p className="mt-3">
+              Nos cenários simulados, intervenções e série por cota, o cálculo é
+              tratado como <strong>extrapolação</strong>: aplica a intensidade
+              média observada em maio/2024 a outra mancha e, em cotas baixas,
+              tende a superestimar (não considera profundidade da água nem
+              andar). O dano residencial <strong>não é somado</strong> à
+              exposição física dos demais setores nem às perdas operacionais
+              DaLA.
+            </p>
+            <p className="mt-3">
+              No mapa, os domicílios são agregados em células de cerca de 100 m
+              apenas para desenho e privacidade (sem endereço nem nome);
+              contagens e danos saem das coordenadas exatas. Na série por cota,
+              cada domicílio é cruzado com a imagem do mapa de cotas (
+              <code>cota_mapa.webp</code>), uma aproximação do método de 5 m
+              usado nos demais setores; os <strong>34.799 domicílios</strong>{" "}
+              fora da grade das máscaras por cota são reportados à parte e não
+              entram como &ldquo;secos&rdquo;.
+            </p>
+            <SectionSources
+              links={[
+                [
+                  "IBGE: CNEFE, Censo Demográfico 2022 (43_RS)",
+                  "https://ftp.ibge.gov.br/Cadastro_Nacional_de_Enderecos_para_Fins_Estatisticos/Censo_Demografico_2022/",
+                ],
+                [
+                  "CEPAL (2024): Avaliação dos Efeitos e Impactos das Inundações no RS (Quadros 28 e 31)",
+                  "https://www.cepal.org/pt-br/publicacoes/81035-avaliacao-efeitos-impactos-inundacoes-rio-grande-sul-novembro-2024",
                 ],
               ]}
             />
@@ -2542,6 +2624,16 @@ export function MetodologiaContent({
                 cm; o 16/05 usa 45 cm para o nível da lagoa. Lâminas de 10 a 44
                 cm entram nas simulações e a faixa é rasa.
               </li>
+              <li>
+                <strong>Residências (CNEFE + CEPAL).</strong> Apartamentos de
+                andares altos contam como atingidos e o cadastro inclui
+                domicílios vagos e de uso ocasional. O Quadro 28 da CEPAL
+                informa 66.554 moradias no total em Rio Grande, enquanto o CNEFE
+                2022 registra 102.802 domicílios particulares; o valor unitário
+                usa apenas as moradias afetadas (36.340) e os danos totais dos
+                Quadros 28 e 31. A aplicação desse valor médio a simulações e
+                cotas é extrapolação (tende a superestimar em cotas baixas).
+              </li>
             </ul>
           </Section>
 
@@ -2576,6 +2668,11 @@ export function MetodologiaContent({
                   label="CNES: Cadastro Nacional de Estabelecimentos de Saúde (DataSUS)"
                   desc="Unidades de saúde, tipo de estabelecimento e quadro de pessoal por categoria."
                 />
+                <RefItem
+                  href="https://ftp.ibge.gov.br/Cadastro_Nacional_de_Enderecos_para_Fins_Estatisticos/Censo_Demografico_2022/"
+                  label="IBGE: CNEFE, Cadastro Nacional de Endereços para Fins Estatísticos (Censo Demográfico 2022)"
+                  desc="Endereços com coordenadas do Censo 2022 em Rio Grande (4315602), filtrados para a espécie domicílio particular (102.802 domicílios). Base para contar os domicílios atingidos por cenário e por cota (Seção 6A)."
+                />
               </RefBlock>
               <RefBlock title="Dados Agrícolas e de Cobertura">
                 <RefItem
@@ -2607,7 +2704,7 @@ export function MetodologiaContent({
                 <RefItem
                   href="https://www.cepal.org/pt-br/publicacoes/81035-avaliacao-efeitos-impactos-inundacoes-rio-grande-sul-novembro-2024"
                   label="CEPAL (2024): Avaliação dos Efeitos e Impactos das Inundações no Rio Grande do Sul"
-                  desc="Referência metodológica para a curva de recuperação linear e parâmetros de interrupção."
+                  desc="Referência metodológica para a curva de recuperação linear e parâmetros de interrupção. Os Quadros 28 e 31 (moradias afetadas e dano em estrutura e bens domésticos) fundamentam a estimativa de dano residencial (Seção 6A)."
                 />
                 <RefItem
                   href="https://www.gfdrr.org/sites/default/files/2017-09/PDNA-Volume-A.pdf"
