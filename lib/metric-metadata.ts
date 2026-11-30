@@ -32,6 +32,20 @@ export const METRIC_METADATA: Record<string, MetricMetadata> = {
     observacao:
       "Representa o fluxo mensal de salários diretamente exposto no perímetro da mancha de inundação.",
   },
+  residencias: {
+    titulo: "Domicílios Atingidos e Dano Residencial (CEPAL)",
+    metodologia:
+      "Cadastro Nacional de Endereços para Fins Estatísticos (CNEFE) e avaliação CEPAL (2024)",
+    formula:
+      "Atingidos = domicílios particulares na mancha; Dano = Atingidos × R$ 16.869,18/moradia (estrutura + bens)",
+    parametros: [
+      { nome: "Total Municipal (CNEFE 2022)", valor: "102.802 domicílios (86.596 casas/outros e 16.206 apartamentos)" },
+      { nome: "Dano Médio CEPAL (Rio Grande)", valor: "R$ 16.869,18/moradia (R$ 11.964,17 estrutura + R$ 4.905,01 bens)" },
+    ],
+    fonte: "CNEFE, Censo Demográfico 2022 (IBGE) e CEPAL (2024), Quadros 28 e 31",
+    observacao:
+      "Inclui domicílios vagos e de uso ocasional; apartamentos de andares altos contam como atingidos. O dano estimado pela CEPAL não entra na exposição física nem nas perdas operacionais DaLA.",
+  },
   educacao: {
     titulo: "Danos e Perdas Operacionais na Educação",
     metodologia: "Metodologia DaLA (CEPAL) com Parâmetros Oficiais FUNDEB",

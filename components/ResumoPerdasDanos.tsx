@@ -3,48 +3,34 @@
 import Link from "next/link"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TrendingDown, Waves } from "lucide-react"
-import { EVENTOS_SIMULACAO, temIntervencao } from "@/lib/cenarios"
+import {
+  desmontarEfetivo,
+  EVENTOS_SIMULACAO,
+  temIntervencao,
+} from "@/lib/cenarios"
 import { perdasEmDias } from "@/lib/comparativo"
 import { fmtBRL } from "@/lib/formatos"
 import { AVISO_MAIO_2024_MAIS_50 } from "@/lib/avisos"
 import { useComparativo } from "@/hooks/useComparativo"
 import { usePerdasOperacionais } from "@/hooks/usePerdasOperacionais"
 import { usePerdasCotas } from "@/hooks/usePerdasCotas"
+import { useResidencias } from "@/hooks/useResidencias"
 import { perdasCotaEmDias } from "@/lib/cotas"
+import { resultadoDoCenario, resultadoNaCota } from "@/lib/residencias"
 import type { DetalheCotaValores } from "@/lib/cotas-types"
 import { NotasSimulacao } from "@/components/DanoEvitadoPainel"
 import { MetricInfoPopover } from "@/components/MetricInfoPopover"
+import {
+  EXPOSICAO_CENARIOS_EXTRAS,
+  type ExposicaoCenario,
+} from "@/lib/exposicao-extras"
+
+export { EXPOSICAO_CENARIOS_EXTRAS, type ExposicaoCenario }
 
 const DIAS_PERDAS = 30 // mesmos 30 dias efetivos do Dano Evitado
 const PRIMARY = "#1E404A"
 const BRAND_GRADIENT = "linear-gradient(135deg, #1E404A 0%, #255362 100%)"
 const CARD_BG = "rgba(255,255,255,0.72)"
-
-export interface ExposicaoCenario {
-  total: number
-  empresas: number
-  educacao: number
-  saude: number
-}
-
-/**
- * Exposição física em R$ (valor de reposição de tudo o que molha, teto do dano físico) calculada com as mesmas
- * regras do CLIMADA (pipeline/valor_reposicao.py) para os cenários fora das 12 simulações de intervenção.
- */
-export const EXPOSICAO_CENARIOS_EXTRAS: Record<string, ExposicaoCenario> = {
-  "Simulação de Maio de 2024 + 50%": {
-    total: 1992973483.17,
-    empresas: 1341411063.84,
-    educacao: 284331138.21,
-    saude: 367231281.12,
-  },
-  "Nível da Lagoa + Chuva Acumulada – 16/05/2024": {
-    total: 1297577037.15,
-    empresas: 1034766592.02,
-    educacao: 217012688.73,
-    saude: 45797756.40,
-  },
-}
 
 export function Cartao({
   titulo,
@@ -55,6 +41,7 @@ export function Cartao({
   ajuda,
   href,
   metricKey,
+  separado,
 }: {
   titulo: string
   icone: React.ReactNode
@@ -64,6 +51,8 @@ export function Cartao({
   ajuda: string
   href?: string
   metricKey?: string
+  /** Linha que não entra no número principal do cartão (ex.: dano residencial CEPAL). */
+  separado?: { rotulo: string; valor: string; nota: string }
 }) {
   const corpo = (
     <>
@@ -106,6 +95,17 @@ export function Cartao({
             </div>
           ))}
         </dl>
+        {separado && (
+          <div className="mt-1 border-t border-dashed border-slate-300 pt-1">
+            <div className="flex items-baseline justify-between gap-2 text-[8.5px] whitespace-nowrap tabular-nums">
+              <span className="text-slate-500">{separado.rotulo}</span>
+              <span className="font-bold text-slate-700">{separado.valor}</span>
+            </div>
+            <div className="text-[7.5px] leading-snug text-slate-500">
+              {separado.nota}
+            </div>
+          </div>
+        )}
       </div>
     </>
   )
@@ -176,13 +176,16 @@ export function NotasResumoCenario({ evento }: { evento: string }) {
  */
 export function ResumoPerdasDanos({
   evento,
+  cenario,
   mostrarAvisos = false,
 }: {
   evento: string
+  cenario?: string
   mostrarAvisos?: boolean
 }) {
   const { dados, carregando: carregandoComp } = useComparativo()
   const { perdas: perdasOp, carregando: carregandoOp } = usePerdasOperacionais()
+  const { resumo: resumoResidencias } = useResidencias()
   const ehIntervencao = temIntervencao(evento)
 
   if (ehIntervencao ? carregandoComp : carregandoOp) {
@@ -237,9 +240,39 @@ export function ResumoPerdasDanos({
   const exposicaoEducacao = ind?.exposicao_educacao ?? expoExtra?.educacao ?? 0
   const exposicaoSaude = ind?.exposicao_saude ?? expoExtra?.saude ?? 0
 
+  const residencias = resumoResidencias
+    ? resultadoDoCenario(
+        resumoResidencias,
+        cenario ?? (ehIntervencao ? `${evento} – Sem intervenção` : evento),
+        { ativo: false, k: 0 }
+      )
+    : null
+  const separadoResidencias = {
+    rotulo: "Residências",
+    valor: residencias ? fmtBRL(residencias.dano_brl) : "—",
+    nota:
+      residencias?.tipo === "extrapolacao"
+        ? "CEPAL, extrapolação · fora do total"
+        : "Dano CEPAL · fora do total",
+  }
+
   const ajudaExposicaoIndisponivel = ehIntervencao
     ? "A exposição em R$ não passou na validação contra os totais do CLIMADA."
     : "Exposição física em R$ não modelada para este cenário no CLIMADA. Clique para ver as cotas."
+
+  const { intervencao } = desmontarEfetivo(cenario ?? evento)
+  const codigoCen = ev
+    ? intervencao === "sem-intervencao"
+      ? ev.codigo
+      : `${ev.codigo}--${intervencao}`
+    : evento === "Simulação de Maio de 2024 + 50%"
+      ? "maio-2024-mais-50"
+      : evento === "Nível da Lagoa + Chuva Acumulada – 16/05/2024"
+        ? "lagoa-chuva-16-05-2024"
+        : null
+  const hrefFisicos = codigoCen
+    ? `/danos-fisicos?cenario=${codigoCen}`
+    : "/danos-fisicos"
 
   return (
     <div className="mb-1.5 flex flex-col gap-1.5">
@@ -278,8 +311,9 @@ export function ResumoPerdasDanos({
                 },
                 { rotulo: "Saúde", valor: fmtBRL(exposicaoSaude) },
               ]}
-              ajuda="Valor de reposição de tudo o que molha, 100% de cada ponto. Não é dano nem se soma às perdas. Clique para ver detalhes."
-              href="/danos-fisicos"
+              separado={separadoResidencias}
+              ajuda="Valor de reposição de tudo o que molha, 100% de cada ponto. Residências: dano estimado pela CEPAL, fora do total. Clique para ver detalhes."
+              href={hrefFisicos}
             />
           ) : (
             <Cartao
@@ -289,8 +323,9 @@ export function ResumoPerdasDanos({
               rotuloValor="Exposição (teto)"
               valor="—"
               linhas={[{ rotulo: "Indisponível", valor: "—" }]}
+              separado={separadoResidencias}
               ajuda={ajudaExposicaoIndisponivel}
-              href="/danos-fisicos"
+              href={hrefFisicos}
             />
           )}
         </div>
@@ -309,11 +344,14 @@ export function ResumoPerdasDanos({
 export function ResumoPerdasDanosCota({
   chave,
   exposicao,
+  cotaAtual,
 }: {
   chave: string | null
   exposicao: DetalheCotaValores | null
+  cotaAtual?: number | null
 }) {
   const { perdas: porCota, erro } = usePerdasCotas()
+  const { resumo: resumoResidencias } = useResidencias()
   if (!porCota && !erro) {
     return (
       <div className="grid grid-cols-2 gap-1.5" aria-busy="true">
@@ -331,6 +369,10 @@ export function ResumoPerdasDanosCota({
   const expEmp = exposicao?.empresas.valor_exposto_brl ?? 0
   const expEdu = exposicao?.educacao.valor_exposto_brl ?? 0
   const expSau = exposicao?.saude.valor_exposto_brl ?? 0
+  const residencias = resultadoNaCota(
+    resumoResidencias,
+    cotaAtual ?? (chave !== null ? parseFloat(chave) : null)
+  )
 
   return (
     <div className="grid grid-cols-2 gap-1.5">
@@ -373,8 +415,13 @@ export function ResumoPerdasDanosCota({
           { rotulo: "Educação", valor: fmtBRL(expEdu) },
           { rotulo: "Saúde", valor: fmtBRL(expSau) },
         ]}
-        ajuda="Valor de reposição de tudo o que está sob a água nesta cota, 100% de cada ponto. Não é dano (sem profundidade) nem se soma às perdas. Clique para ver detalhes."
-        href="/danos-fisicos"
+        separado={{
+          rotulo: "Residências",
+          valor: residencias ? fmtBRL(residencias.dano_brl) : "—",
+          nota: "CEPAL, extrapolação · fora do total",
+        }}
+        ajuda="Valor de reposição de tudo o que está sob a água nesta cota, 100% de cada ponto. Residências: dano estimado pela CEPAL, fora do total. Clique para ver detalhes."
+        href="/danos-fisicos?visao=cotas"
       />
     </div>
   )

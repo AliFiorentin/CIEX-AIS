@@ -8,8 +8,10 @@ import { GraficoBarrasEmpilhadas, GraficoLinhas } from "./GraficosDanos"
 import type { ExposicaoSetor, ExposicaoMun } from "./types"
 import { SETOR_LABEL, SETOR_COLORS, fmtBRL, fmtN, fmtPct } from "./helpers"
 import { DetalhePorCategoria } from "./DetalhePorCategoria"
+import { ResidenciasCota } from "./ResidenciasCota"
 import { IntervencoesFisicos } from "../danos-fisicos/IntervencoesFisicos"
 import type { Comparativo } from "@/lib/comparativo"
+import { COR_RESIDENCIAS, type ResidenciasResumo } from "@/lib/residencias"
 
 const MUN = "Rio Grande"
 const MAPA_SLUG = "rio_grande"
@@ -18,9 +20,11 @@ const PRIMARY = "#1E404A"
 export function FisicosView({
   expo,
   comparativo,
+  residencias,
 }: {
   expo: ExposicaoMun | null
   comparativo: Comparativo | null
+  residencias: ResidenciasResumo | null
 }) {
   const mun = MUN
   const cotasLista0 = expo
@@ -87,6 +91,13 @@ export function FisicosView({
       )
     : null
 
+  const resNaCota = (c: string) => {
+    const alvo = parseFloat(c).toFixed(2)
+    const i =
+      residencias?.cotas.valores.findIndex((v) => v.toFixed(2) === alvo) ?? -1
+    return i >= 0 ? residencias?.cotas.por_cota[i] : undefined
+  }
+
   // ── Numeração das seções e índice lateral ──
   const temDetalhe = !!expo.detalhe
   const itens: [string, string][] = [
@@ -101,6 +112,7 @@ export function FisicosView({
           ["c-agricultura", "Agricultura"],
         ] as [string, string][])
       : []),
+    ["c-residencias", "Residências"],
     ["c-mapa", "Mapa por cota"],
     ["c-intervencoes", "Intervenções e exposição evitada"],
   ]
@@ -465,10 +477,13 @@ export function FisicosView({
                 "Unid. saúde atingidas",
                 "Valor exposto atingido",
                 "% da exposição total",
+                "Domicílios atingidos",
+                "Dano residencial (CEPAL)",
               ],
               ...cotasLista.map((c) => {
                 const r = expo.por_cota[c]
                 const v = soma(r, "valor_exposto_atingido_brl")
+                const res = resNaCota(c)
                 return [
                   <span
                     key="c"
@@ -485,10 +500,19 @@ export function FisicosView({
                   `${r.saude.n_atingidos}/${r.saude.n_total} (${fmtPct(r.saude.n_atingidos, r.saude.n_total)})`,
                   fmtBRL(v),
                   fmtPct(v, soma(r, "exposicao_total_brl")),
+                  res && residencias
+                    ? `${fmtN(res.domicilios)}/${fmtN(residencias.total.domicilios)} (${fmtPct(res.domicilios, residencias.total.domicilios)})`
+                    : "—",
+                  res ? fmtBRL(res.dano_brl) : "—",
                 ]
               }),
             ]}
           />
+          <p className="mb-3 text-[11px] text-slate-600">
+            O valor exposto atingido soma empresas, educação e saúde. O dano
+            residencial é a estimativa média da CEPAL (extrapolação por cota) e
+            não entra nessa soma.
+          </p>
           <GraficoBarrasEmpilhadas
             titulo="Valor exposto atingido por cota do rio (R$)"
             categorias={cotasLista}
@@ -519,20 +543,36 @@ export function FisicosView({
           <GraficoLinhas
             titulo="Parcela dos ativos atingidos por cota (% do total de cada setor)"
             categorias={cotasLista}
-            series={(
-              [
-                ["Empresas", "#2563eb", "empresas"],
-                ["Escolas", "#16a34a", "educacao"],
-                ["Unidades de saúde", "#dc2626", "saude"],
-              ] as const
-            ).map(([nome, cor, st]) => ({
-              nome,
-              cor,
-              valores: cotasLista.map((c) => {
-                const r = expo.por_cota[c][st]
-                return r.n_total ? (r.n_atingidos / r.n_total) * 100 : 0
-              }),
-            }))}
+            series={[
+              ...(
+                [
+                  ["Empresas", "#2563eb", "empresas"],
+                  ["Escolas", "#16a34a", "educacao"],
+                  ["Unidades de saúde", "#dc2626", "saude"],
+                ] as const
+              ).map(([nome, cor, st]) => ({
+                nome,
+                cor,
+                valores: cotasLista.map((c) => {
+                  const r = expo.por_cota[c][st]
+                  return r.n_total ? (r.n_atingidos / r.n_total) * 100 : 0
+                }),
+              })),
+              ...(residencias && cotasLista.every((c) => resNaCota(c))
+                ? [
+                    {
+                      nome: "Domicílios",
+                      cor: COR_RESIDENCIAS,
+                      valores: cotasLista.map(
+                        (c) =>
+                          ((resNaCota(c)?.domicilios ?? 0) /
+                            (residencias.total.domicilios || 1)) *
+                          100
+                      ),
+                    },
+                  ]
+                : []),
+            ]}
           />
         </Section>
 
@@ -545,6 +585,12 @@ export function FisicosView({
             exposicaoCota={atual}
           />
         )}
+
+        <ResidenciasCota
+          cota={cotaAtiva}
+          num={String(numDe("c-residencias"))}
+          resumo={residencias}
+        />
 
         <Section
           id="c-mapa"

@@ -4,6 +4,7 @@ import Link from "next/link"
 import {
   EVENTOS_SIMULACAO,
   INTERVENCOES,
+  nomeEfetivo,
   type IntervencaoId,
 } from "@/lib/cenarios"
 import {
@@ -19,6 +20,8 @@ import {
 import { AVISO_BASES } from "@/lib/avisos"
 import { fmtBRL, formatoBr } from "@/lib/formatos"
 import { useComparativo } from "@/hooks/useComparativo"
+import { useResidencias } from "@/hooks/useResidencias"
+import { resultadoDoCenario } from "@/lib/residencias"
 
 const DIAS_PERDAS = 30 // dias efetivos de interrupção mostrados no Painel (a página de Perdas permite 30/45/60)
 
@@ -516,12 +519,28 @@ export function DanoEvitadoPainel({
   intervencao: IntervencaoId
 }) {
   const { dados, carregando, erro } = useComparativo()
+  const { resumo: resumoResidencias } = useResidencias()
   const ev = EVENTOS_SIMULACAO.find((e) => e.nome === evento)
   const rotuloInterv =
     INTERVENCOES.find((i) => i.id === intervencao)?.rotulo ?? ""
   const ativa =
     intervencao === "sem-intervencao" ? null : (intervencao as IntervencaoAtiva)
   const dadosEv = ev && dados ? dados.eventos[ev.id] : undefined
+  const resSem =
+    resumoResidencias && ev
+      ? resultadoDoCenario(
+          resumoResidencias,
+          nomeEfetivo(ev.nome, "sem-intervencao"),
+          { ativo: false, k: 0 }
+        )
+      : null
+  const resCom =
+    resumoResidencias && ev && ativa
+      ? resultadoDoCenario(resumoResidencias, nomeEfetivo(ev.nome, ativa), {
+          ativo: false,
+          k: 0,
+        })
+      : null
 
   return (
     <div className="flex flex-col gap-2.5 text-slate-800">
@@ -586,6 +605,64 @@ export function DanoEvitadoPainel({
               </section>
             )
           })}
+          {resSem && resCom && (
+            <section className="flex flex-col gap-1.5">
+              <h4 className="flex items-center gap-2 text-[9px] font-black tracking-wider text-slate-500 uppercase after:h-px after:flex-1 after:bg-slate-300/70">
+                Residências (CNEFE + CEPAL)
+              </h4>
+              <div className="grid grid-cols-2 gap-1.5">
+                <Indicador
+                  c={{
+                    id: "residencias_domicilios",
+                    rotulo: "Domicílios",
+                    grupo: "exposicao",
+                    tipo: "n",
+                    chave: null,
+                    valor: () => undefined,
+                    ajuda: "Domicílios particulares (CNEFE 2022) poupados da mancha simulada.",
+                  }}
+                  base={resSem.domicilios}
+                  com={resCom.domicilios}
+                  evitado={{
+                    valor: resSem.domicilios - resCom.domicilios,
+                    pct:
+                      resSem.domicilios === 0
+                        ? null
+                        : (resSem.domicilios - resCom.domicilios) /
+                          resSem.domicilios,
+                  }}
+                  destaque={false}
+                />
+                <Indicador
+                  c={{
+                    id: "residencias_dano_cepal",
+                    rotulo: "Dano CEPAL (est.)",
+                    grupo: "exposicao",
+                    tipo: "brl",
+                    chave: null,
+                    valor: () => undefined,
+                    ajuda:
+                      "Extrapolação pelo valor médio por moradia afetada da CEPAL (2024). Não se soma à exposição física nem às perdas DaLA.",
+                  }}
+                  base={resSem.dano_brl}
+                  com={resCom.dano_brl}
+                  evitado={{
+                    valor: resSem.dano_brl - resCom.dano_brl,
+                    pct:
+                      resSem.dano_brl === 0
+                        ? null
+                        : (resSem.dano_brl - resCom.dano_brl) /
+                          resSem.dano_brl,
+                  }}
+                  destaque={false}
+                />
+              </div>
+              <p className="text-[8.5px] leading-snug text-slate-500">
+                Dano residencial pela média CEPAL de 2024 (extrapolação) — fora
+                da exposição física e das perdas DaLA.
+              </p>
+            </section>
+          )}
         </div>
       )}
 

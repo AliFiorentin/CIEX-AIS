@@ -8,12 +8,15 @@ import {
   HeartPulse,
   Sprout,
   Coins,
+  House,
 } from "lucide-react"
 import { FitHeight } from "@/components/FitHeight"
 import { ResumoPerdasDanosCota } from "@/components/ResumoPerdasDanos"
+import { useResidencias } from "@/hooks/useResidencias"
 import type { CotaRaster } from "@/hooks/useCotaRaster"
 import type { DetalheCotaMun, DetalheCotaValores } from "@/lib/cotas-types"
 import { chaveCotaAtingida } from "@/lib/cotas"
+import { COR_RESIDENCIAS, resultadoNaCota } from "@/lib/residencias"
 import { fmtBRL, formatoBr } from "@/lib/formatos"
 
 // Aba "Por cota" do Painel no cenário "Simulação por Cotas" (porte do CotasPanel do dashboard do BID): valores do que fica
@@ -48,6 +51,7 @@ function Card({
   linhas,
   valor,
   colunas = 2,
+  valorTexto,
 }: {
   titulo: string
   icone: React.ReactNode
@@ -55,6 +59,7 @@ function Card({
   linhas: [string, string][]
   valor: number
   colunas?: 1 | 2
+  valorTexto?: string
 }) {
   return (
     <div
@@ -79,7 +84,7 @@ function Card({
           {titulo}
         </div>
         <div className="text-xs font-black whitespace-nowrap text-slate-800 tabular-nums">
-          {fmtBRL(valor)}
+          {valorTexto ?? fmtBRL(valor)}
         </div>
       </div>
       <div
@@ -103,6 +108,7 @@ function Card({
 
 export function CotasPanel({ raster, detalhe, populacao }: Props) {
   const { cota, meta } = raster
+  const { resumo: resumoResidencias } = useResidencias()
   if (!detalhe || !meta || cota === null) {
     return (
       <div className="py-6 text-center text-[11px] text-slate-500">
@@ -144,7 +150,7 @@ export function CotasPanel({ raster, detalhe, populacao }: Props) {
         {populacao}
 
         {/* Cartões de Perdas Operacionais e Danos Físicos na cota atual */}
-        <ResumoPerdasDanosCota chave={chave} exposicao={v} />
+        <ResumoPerdasDanosCota chave={chave} exposicao={v} cotaAtual={cota} />
 
         {/* Valor exposto atingido, com a curva do valor exposto por cota */}
         <div
@@ -317,6 +323,23 @@ export function CotasPanel({ raster, detalhe, populacao }: Props) {
                 </div>
               </div>
             )}
+            {resumoResidencias &&
+              (() => {
+                const res = resultadoNaCota(resumoResidencias, cota)
+                return (
+                  <Card
+                    titulo="Residências"
+                    icone={<House size={12} strokeWidth={2.5} />}
+                    cor={COR_RESIDENCIAS}
+                    linhas={[
+                      ["Casas e outros", fmtN(res?.casas_outros ?? 0)],
+                      ["Apartamentos", fmtN(res?.apartamentos ?? 0)],
+                    ]}
+                    valor={0}
+                    valorTexto={`${fmtN(res?.domicilios ?? 0)}/${fmtN(resumoResidencias.total.domicilios)}`}
+                  />
+                )
+              })()}
             <div className="flex flex-col gap-0.5 border-t border-slate-200/60 px-0.5 pt-1 text-[8.5px] leading-tight text-slate-500">
               <div className="flex items-start gap-1">
                 <Coins size={9} className="mt-px shrink-0 text-slate-400" />
@@ -332,7 +355,7 @@ export function CotasPanel({ raster, detalhe, populacao }: Props) {
                   <strong className="font-black text-[#1E404A]">CIEX</strong>
                 </span>
                 <Link
-                  href="/danos-fisicos"
+                  href="/danos-fisicos?visao=cotas"
                   className="text-[8px] text-slate-400 underline-offset-2 hover:underline"
                 >
                   Ver Danos

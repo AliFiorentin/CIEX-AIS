@@ -19,6 +19,7 @@ import {
   Building2,
   GraduationCap,
   HeartPulse,
+  House,
   Wrench,
   Leaf,
   Sprout,
@@ -35,7 +36,7 @@ import {
   Waves,
   ShieldCheck,
   LayoutGrid,
-  Stethoscope,
+  Route,
   LandPlot,
   RotateCcw,
   GitCompare,
@@ -67,7 +68,18 @@ import {
 import { CotaCanvasLayer } from "@/components/CotaCanvasLayer"
 import { CotaControle } from "@/components/CotaControle"
 import { useCotas, useCotaAtingidos } from "@/hooks/useCotas"
+import { useResidencias } from "@/hooks/useResidencias"
 import { COTAS_CENARIO, popAtingidaNaCota } from "@/lib/cotas"
+import {
+  COR_RESIDENCIAS,
+  GRADE_ATINGIDOS,
+  GRADE_SEM_ATINGIDO,
+  GRADE_SEM_DADO,
+  GRADE_TOTAL,
+  resultadoDoCenario,
+} from "@/lib/residencias"
+import { ResidenciasLayer } from "@/components/map/ResidenciasLayer"
+import { ResidenciasTab } from "@/components/ResidenciasTab"
 import { DanoEvitadoPainel, DiferencaAba } from "@/components/DanoEvitadoPainel"
 import { calcPct, compactoBr, formatoBr } from "@/lib/formatos"
 import { AVISO_COTAS_SIMULACAO, AVISO_MAIO_2024_MAIS_50 } from "@/lib/avisos"
@@ -656,6 +668,7 @@ export default function Dashboard() {
   // Só empresas/educação/saúde têm dado por ponto em cada cota; o resto (cobertura, agricultura, patrimônio,
   // infra) fica vazio neste modo.
   const cotas = useCotas(cenario)
+  const residencias = useResidencias()
   const cotaAting = useCotaAtingidos(cotas, {
     empresas: baseEmpresas,
     educacao: baseEducacao,
@@ -1961,6 +1974,7 @@ export default function Dashboard() {
     camadas.includes("Empresas") ||
     camadas.includes("Educação") ||
     camadas.includes("Saúde") ||
+    camadas.includes("Residências") ||
     camadas.includes("Agricultura") ||
     camadas.includes("Uso e Cobertura da Terra") ||
     camadas.includes("Infraestrutura") ||
@@ -2609,6 +2623,14 @@ export default function Dashboard() {
               )
             })}
 
+          <ResidenciasLayer
+            ativa={mapReady && camadas.includes("Residências")}
+            cenario={cenario}
+            mostraImpacto={isCenarioAtivo}
+            cotasAtivo={cotas.cotasAtivo}
+            nCotasAtingidas={cotas.nCotas}
+          />
+
           {mapReady &&
             camadas.includes("Agricultura") &&
             showAgricultura?.features && (
@@ -3174,6 +3196,7 @@ export default function Dashboard() {
                   !!showCobertura?.features
                 const mostraPop =
                   showHeatmapPopulacao && !!popData?.["Rio Grande"]
+                const mostraRes = camadas.includes("Residências")
                 const mostraCotaMancha =
                   cotas.cotasAtivo && !!cotas.cotaRaster.meta
                 const mostraMancha =
@@ -3237,6 +3260,49 @@ export default function Dashboard() {
                                 area
                               />
                             )
+                          ),
+                        },
+                      ]
+                    : []),
+                  ...(mostraRes
+                    ? [
+                        {
+                          key: "res",
+                          titulo: "Residências (100 m)",
+                          corpo: (
+                            <div className="flex flex-col gap-1">
+                              {isCenarioAtivo && (
+                                <LegendItem
+                                  cor={GRADE_SEM_ATINGIDO}
+                                  label="Nenhum atingido"
+                                  area
+                                />
+                              )}
+                              {(isCenarioAtivo
+                                ? GRADE_ATINGIDOS
+                                : GRADE_TOTAL
+                              ).map(([n, cor], i, arr) => (
+                                <LegendItem
+                                  key={`res-${n}`}
+                                  cor={cor}
+                                  label={
+                                    i === arr.length - 1
+                                      ? `${n}+ domicílios`
+                                      : `${n} domicílio${n > 1 ? "s" : ""}`
+                                  }
+                                  area
+                                />
+                              ))}
+                              {cotas.cotasAtivo &&
+                                (residencias.resumo?.cotas.sem_dado ?? 0) >
+                                  0 && (
+                                  <LegendItem
+                                    cor={GRADE_SEM_DADO}
+                                    label="Sem dado de cota"
+                                    area
+                                  />
+                                )}
+                            </div>
                           ),
                         },
                       ]
@@ -3663,6 +3729,11 @@ export default function Dashboard() {
                 id: "Educação",
                 label: "Educação",
                 icon: <GraduationCap size={11} strokeWidth={2.5} />,
+              },
+              {
+                id: "Residências",
+                label: "Residências",
+                icon: <House size={11} strokeWidth={2.5} />,
               },
               {
                 id: "Agricultura",
@@ -4188,6 +4259,11 @@ export default function Dashboard() {
                     label: "Educação",
                     icon: <GraduationCap size={11} strokeWidth={2.5} />,
                   },
+                  {
+                    value: "residencias",
+                    label: "Residências",
+                    icon: <House size={11} strokeWidth={2.5} />,
+                  },
                   ...(camadas.includes("Patrimônio Histórico")
                     ? [
                         {
@@ -4283,28 +4359,8 @@ export default function Dashboard() {
                   )}
 
                   {(() => {
-                  const staffBase = Object.values(
-                    metricasSau.base.staff
-                  ).reduce((a, b) => a + (b as number), 0)
-                  const staffImpacto = Object.values(
-                    metricasSau.impacto.staff
-                  ).reduce((a, b) => a + (b as number), 0)
+                  const infraLogr = infraStats?.["Logradouros"]
                   const infraTerr = infraStats?.["Terrenos"]
-                  const NIVEIS_ALUNOS = [
-                    "inf",
-                    "fund",
-                    "med",
-                    "profis",
-                    "eja",
-                    "esp",
-                  ]
-                  const somaAlunos = (m: any) =>
-                    NIVEIS_ALUNOS.reduce(
-                      (acc, k) => acc + ((m[k] as number) || 0),
-                      0
-                    )
-                  const alunosBase = somaAlunos(metricasEdu.base)
-                  const alunosImpacto = somaAlunos(metricasEdu.impacto)
                   const haBaseAgri = metricasAgri.base.reduce(
                     (s, { ha }) => s + ha,
                     0
@@ -4313,6 +4369,13 @@ export default function Dashboard() {
                     (s, { ha }) => s + ha,
                     0
                   )
+                  const resRes = residencias.resumo
+                    ? resultadoDoCenario(residencias.resumo, cenario, {
+                        ativo: cotas.cotasAtivo,
+                        k: cotas.nCotas,
+                      })
+                    : null
+                  const resBase = residencias.resumo?.total.domicilios ?? 0
 
                   const tiles: {
                     icon: React.ReactNode
@@ -4344,14 +4407,20 @@ export default function Dashboard() {
                       base: metricasEmp.base.estab,
                       metricKey: "empresas_vab",
                     },
-                    {
-                      icon: <BookOpen size={15} strokeWidth={2.5} />,
-                      cor: COLORS.educacao,
-                      titulo: "Alunos",
-                      valor: isCenarioAtivo ? alunosImpacto : alunosBase,
-                      base: alunosBase,
-                      metricKey: "educacao",
-                    },
+                    ...(resBase > 0
+                      ? [
+                          {
+                            icon: <House size={15} strokeWidth={2.5} />,
+                            cor: COR_RESIDENCIAS,
+                            titulo: "Residências",
+                            valor: isCenarioAtivo
+                              ? (resRes?.domicilios ?? 0)
+                              : resBase,
+                            base: resBase,
+                            metricKey: "residencias",
+                          },
+                        ]
+                      : []),
                     {
                       icon: <GraduationCap size={15} strokeWidth={2.5} />,
                       cor: COLORS.educacao,
@@ -4372,14 +4441,20 @@ export default function Dashboard() {
                       base: metricasSau.base.unidades,
                       metricKey: "saude",
                     },
-                    {
-                      icon: <Stethoscope size={15} strokeWidth={2.5} />,
-                      cor: COLORS.saude,
-                      titulo: "Profissionais Saúde",
-                      valor: isCenarioAtivo ? staffImpacto : staffBase,
-                      base: staffBase,
-                      metricKey: "saude",
-                    },
+                    ...(infraLogr
+                      ? [
+                          {
+                            icon: <Route size={15} strokeWidth={2.5} />,
+                            cor: INFRA_COLORS["Logradouros"],
+                            titulo: "Ruas",
+                            valor: isCenarioAtivo
+                              ? infraLogr.ruas_atingidas
+                              : infraLogr.ruas_total,
+                            base: infraLogr.ruas_total,
+                            metricKey: "edificacoes",
+                          },
+                        ]
+                      : []),
                     ...(metricasPatrimonio.base.total > 0
                       ? [
                           {
@@ -4439,7 +4514,7 @@ export default function Dashboard() {
                       </div>
 
                       {isCenarioAtivo && eventoSel !== COTAS_CENARIO && (
-                        <ResumoPerdasDanos evento={eventoSel} />
+                        <ResumoPerdasDanos evento={eventoSel} cenario={cenario} />
                       )}
 
                       {((!isCenarioAtivo && haBaseAgri > 0) ||
@@ -5666,6 +5741,20 @@ export default function Dashboard() {
                 Fonte: CNES — Cadastro Nacional de Estabelecimentos de Saúde
               </p>
             </TabsContent>
+
+            {/* Residências (CNEFE 2022 + CEPAL 2024) */}
+            <ResidenciasTab
+              resumo={residencias.resumo}
+              carregando={residencias.carregando}
+              erro={residencias.erro}
+              cenario={cenario}
+              evento={eventoSel}
+              intervencao={intervencaoSel}
+              mostraImpacto={isCenarioAtivo}
+              cotasAtivo={cotas.cotasAtivo}
+              nCotasAtingidas={cotas.nCotas}
+              camadaAtiva={camadas.includes("Residências")}
+            />
 
             {/* Patrimônio Histórico */}
             {camadas.includes("Patrimônio Histórico") && (

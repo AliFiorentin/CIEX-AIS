@@ -30,6 +30,8 @@ import { MetricInfoPopover } from "@/components/MetricInfoPopover"
 import { desmontarEfetivo, EVENTOS_SIMULACAO } from "@/lib/cenarios"
 import { perdasEmDias } from "@/lib/comparativo"
 import { compactoBr, formatoBr } from "@/lib/formatos"
+import { useResidencias } from "@/hooks/useResidencias"
+import { resultadoDoCenario, resultadoNaCota } from "@/lib/residencias"
 import {
   GitCompare,
   TrendingDown,
@@ -40,6 +42,7 @@ import {
   Building2,
   GraduationCap,
   HeartPulse,
+  House,
   LandPlot,
   Sprout,
   Table as TableIcon,
@@ -127,6 +130,8 @@ export interface ScenarioStats {
   empresas: number
   escolas: number
   saude: number
+  domicilios: number
+  danoResidencial: number
   terrenos: number
   perdasTotal: number
   perdasEmpresas: number
@@ -222,6 +227,7 @@ export function CenariosComparatorModal({
 
   const [comparativoJson, setComparativoJson] = useState<any>(null)
   const [populacaoJson, setPopulacaoJson] = useState<any>(null)
+  const { resumo: resumoResidencias } = useResidencias()
   const [perdasJson, setPerdasJson] = useState<any>(null)
   const [perdasCotasData, setPerdasCotasData] = useState<Record<string, CotaOpData> | null>(null)
   const [cotaMapaData, setCotaMapaData] = useState<CotaMapaJson | null>(null)
@@ -302,6 +308,7 @@ export function CenariosComparatorModal({
       const totalFis = expEmp + expEdu + expSau
 
       const terrCount = Math.round(pop * 1.28)
+      const resCota = resultadoNaCota(resumoResidencias, cotaNum)
 
       return {
         populacao: pop,
@@ -310,6 +317,8 @@ export function CenariosComparatorModal({
         empresas: empAtg,
         escolas: eduAtg,
         saude: sauAtg,
+        domicilios: resCota?.domicilios ?? 0,
+        danoResidencial: resCota?.dano_brl ?? 0,
         terrenos: terrCount,
         perdasTotal: totalOp,
         perdasEmpresas: vabEmp,
@@ -325,6 +334,9 @@ export function CenariosComparatorModal({
     }
 
     const cenario = isSideA ? chosenA : chosenB
+    const resCen = resumoResidencias
+      ? resultadoDoCenario(resumoResidencias, cenario, { ativo: false, k: 0 })
+      : null
     const { evento, intervencao } = desmontarEfetivo(cenario)
     const ev = EVENTOS_SIMULACAO.find((e) => e.nome === evento)
 
@@ -343,6 +355,8 @@ export function CenariosComparatorModal({
         empresas: v.empresas ?? 0,
         escolas: v.escolas ?? 0,
         saude: v.unidades_saude ?? 0,
+        domicilios: resCen?.domicilios ?? 0,
+        danoResidencial: resCen?.dano_brl ?? 0,
         terrenos: v.terrenos ?? 0,
         perdasTotal: p30.total,
         perdasEmpresas: p30.empresas,
@@ -399,6 +413,8 @@ export function CenariosComparatorModal({
       empresas: empCount,
       escolas: escCount,
       saude: sauCount,
+      domicilios: resCen?.domicilios ?? 0,
+      danoResidencial: resCen?.dano_brl ?? 0,
       terrenos: terrCount,
       perdasTotal: pTotal,
       perdasEmpresas: pEmp,
@@ -425,6 +441,7 @@ export function CenariosComparatorModal({
     comparativoJson,
     populacaoJson,
     perdasJson,
+    resumoResidencias,
   ])
 
   const metricsA = useMemo(() => getMetrics(true), [getMetrics])
@@ -1178,6 +1195,13 @@ export function CenariosComparatorModal({
                         "saude"
                       )}
                       {renderVisualBar(
+                        "Domicílios Atingidos (CNEFE)",
+                        <House size={13} />,
+                        metricsA.domicilios,
+                        metricsB.domicilios,
+                        "residencias"
+                      )}
+                      {renderVisualBar(
                         "Terrenos / Imóveis",
                         <LandPlot size={13} />,
                         metricsA.terrenos,
@@ -1268,6 +1292,14 @@ export function CenariosComparatorModal({
                         "danos_fisicos",
                         true
                       )}
+                      {renderVisualBar(
+                        "Dano Residencial (CEPAL · fora do total)",
+                        <House size={13} />,
+                        metricsA.danoResidencial,
+                        metricsB.danoResidencial,
+                        "residencias",
+                        true
+                      )}
                     </div>
                   </div>
 
@@ -1289,6 +1321,7 @@ export function CenariosComparatorModal({
                       {renderTableRow("Empresas Atingidas", <Building2 size={12} />, metricsA.empresas, metricsB.empresas, "empresas_vab")}
                       {renderTableRow("Escolas Atingidas", <GraduationCap size={12} />, metricsA.escolas, metricsB.escolas, "educacao")}
                       {renderTableRow("Unidades de Saúde", <HeartPulse size={12} />, metricsA.saude, metricsB.saude, "saude")}
+                      {renderTableRow("Domicílios Atingidos (CNEFE)", <House size={12} />, metricsA.domicilios, metricsB.domicilios, "residencias")}
                       {renderTableRow("Terrenos / Imóveis", <LandPlot size={12} />, metricsA.terrenos, metricsB.terrenos, "edificacoes")}
                       {renderTableRow("Perdas Operacionais DaLA", <TrendingDown size={12} />, metricsA.perdasTotal, metricsB.perdasTotal, "perdas_operacionais", true)}
                       {renderTableRow("  • VAB Empresas", <Building2 size={12} />, metricsA.perdasEmpresas, metricsB.perdasEmpresas, "empresas_vab", true)}
@@ -1299,6 +1332,7 @@ export function CenariosComparatorModal({
                       {renderTableRow("  • Empresas", <Building2 size={12} />, metricsA.exposicaoEmpresas, metricsB.exposicaoEmpresas, "danos_fisicos", true)}
                       {renderTableRow("  • Educação", <GraduationCap size={12} />, metricsA.exposicaoEducacao, metricsB.exposicaoEducacao, "danos_fisicos", true)}
                       {renderTableRow("  • Saúde", <HeartPulse size={12} />, metricsA.exposicaoSaude, metricsB.exposicaoSaude, "danos_fisicos", true)}
+                      {renderTableRow("Dano Residencial (CEPAL · separado)", <House size={12} />, metricsA.danoResidencial, metricsB.danoResidencial, "residencias", true)}
                     </div>
                   </div>
                 </div>
