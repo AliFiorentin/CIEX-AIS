@@ -29,7 +29,7 @@ export interface ExposicaoCenario {
 
 /**
  * Exposição física em R$ (valor de reposição de tudo o que molha, teto do dano físico) calculada com as mesmas
- * regras do CLIMADA (scripts/valor_reposicao.py) para os cenários fora das 12 simulações de intervenção.
+ * regras do CLIMADA (pipeline/valor_reposicao.py) para os cenários fora das 12 simulações de intervenção.
  */
 export const EXPOSICAO_CENARIOS_EXTRAS: Record<string, ExposicaoCenario> = {
   "Simulação de Maio de 2024 + 50%": {

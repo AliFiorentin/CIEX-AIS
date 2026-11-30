@@ -91,7 +91,7 @@ export const METRIC_METADATA: Record<string, MetricMetadata> = {
       { nome: "Multiplicadores de Conteúdo", valor: "JRC Table 3-26: Comercial (2,0×), Indústria (2,5×), Saúde (2,25×), Educação (1,5×)" },
       { nome: "Classificação", valor: "Exposição Física (valor de reposição a 100%), não dano com profundidade contínua" },
     ],
-    fonte: "scripts/valor_reposicao.py, CUB-RS Sinduscon (dezembro/2024) e cadastros temáticos",
+    fonte: "pipeline/valor_reposicao.py, CUB-RS Sinduscon (dezembro/2024) e cadastros temáticos",
     observacao:
       "Em Rio Grande, os rasters disponíveis são binários (seco/molhado), sem batimetria/profundidade contínua. Portanto, o valor em R$ expressa a Exposição Física (teto máximo da reposição patrimonial), sem aplicação de curvas de vulnerabilidade MDD(h).",
   },

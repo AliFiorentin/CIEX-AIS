@@ -10,7 +10,7 @@ const ESTIMADA = {
   pop_atingida: 18000,
   pct_atingida: 9.1,
   _metodologia:
-    "estimado: proxy do alfa de populacao.png dividido pelo fator de calibracao 0.54 (medido nos 3 cenarios com valor exato; faixa 15900 a 19000) -- ver scripts/estimar_populacao_atingida.py",
+    "estimado: proxy do alfa de populacao.png dividido pelo fator de calibracao 0.54 (medido nos 3 cenarios com valor exato; faixa 15900 a 19000) -- ver pipeline/estimar_populacao_atingida.py",
 }
 
 test("F1: população estimada por proxy é rotulada como estimativa, com a faixa", () => {

@@ -51,7 +51,7 @@ export interface DetalheCotaMun {
   por_cota: Record<string, DetalheCotaValores>
 }
 
-/** Perdas operacionais (DaLA) acumuladas até uma cota (perdas_cotas.json, scripts/calcular_perdas_cotas.py). */
+/** Perdas operacionais (DaLA) acumuladas até uma cota (perdas_cotas.json, pipeline/calcular_perdas_cotas.py). */
 export interface PerdasCota {
   dias_agudo: number
   dias_efetivos: number

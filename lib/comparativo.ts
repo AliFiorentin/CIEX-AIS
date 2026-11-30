@@ -1,5 +1,5 @@
 // Tipos e funções puras do comparativo de dano evitado (public/dados_convertidos/intervencoes_comparativo.json,
-// gerado por scripts/gerar_comparativo_intervencoes.py). Testado em lib/comparativo.test.ts.
+// gerado por pipeline/gerar_comparativo_intervencoes.py). Testado em lib/comparativo.test.ts.
 //
 // evitado = baseline (sem intervenção) - intervenção; evitado % = evitado / baseline (null se baseline = 0).
 // Valor negativo (a intervenção piora o indicador) é mantido, sem truncar.

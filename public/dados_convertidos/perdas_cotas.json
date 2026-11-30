@@ -1,6 +1,6 @@
 {
   "Rio Grande": {
-    "_metodologia": "calculado: mesma conta de scripts/calcular_perdas_rio_grande.py nos pontos sob a agua em cada cota (indice de cota_pontos.json, acumulado), com o periodo DaLA de Maio de 2024 (30 + 60 dias) -- ver scripts/calcular_perdas_cotas.py",
+    "_metodologia": "calculado: mesma conta de pipeline/calcular_perdas_rio_grande.py nos pontos sob a agua em cada cota (indice de cota_pontos.json, acumulado), com o periodo DaLA de Maio de 2024 (30 + 60 dias) -- ver pipeline/calcular_perdas_cotas.py",
     "por_cota": {
       "1.0": {
         "dias_agudo": 30,

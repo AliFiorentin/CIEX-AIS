@@ -1211,8 +1211,11 @@ export function MetodologiaContent({
             <p>
               Cada feição é um bem patrimonial (ponto) com nome, endereço e
               tipologia, do Levantamento de Patrimônio Histórico de Rio
-              Grande/RS (355 pontos), selecionado pela mesma junção
-              ponto-em-polígono das demais camadas de ponto.
+              Grande/RS (144 bens nomeados), fornecido pela Prefeitura Municipal de
+              Rio Grande (PMRG) a partir do trabalho da Secretaria de Município
+              de Coordenação, Planejamento, Habitação e Regularização Fundiária
+              (SMPLANH), selecionado pela mesma junção ponto-em-polígono das
+              demais camadas de ponto.
             </p>
             <p>
               A tipologia é normalizada no navegador removendo o prefixo
@@ -1236,7 +1239,10 @@ export function MetodologiaContent({
             />
             <SectionSources
               links={[
-                ["Levantamento de Patrimônio Histórico: Rio Grande/RS", ""],
+                [
+                  "PMRG / SMPLANH — Levantamento de Patrimônio Histórico de Rio Grande/RS",
+                  "",
+                ],
               ]}
             />
           </Section>
@@ -2478,8 +2484,9 @@ export function MetodologiaContent({
                 imagem registrado); 87 códigos CNES têm 6 dígitos (zero à
                 esquerda perdido, tratado com preenchimento no cálculo das
                 perdas); 42% das quadras não têm número válido (marcador
-                &ldquo;NULLnn&rdquo;); o nome é nulo em 211 dos 355 bens do
-                patrimônio.
+                &ldquo;NULLnn&rdquo;); no levantamento de patrimônio histórico
+                foram mantidos apenas os 144 bens nomeados (excluindo os 211
+                registros sem nome do cadastro original).
               </li>
               <li>
                 <strong>Origem dos dados.</strong> Parte dos dados vem de uma
@@ -2585,8 +2592,8 @@ export function MetodologiaContent({
                 />
                 <RefItem
                   href=""
-                  label="Levantamento de Patrimônio Histórico: Rio Grande/RS"
-                  desc="Bens tombados/inventariados (355 pontos) com nome, endereço e tipologia arquitetônica."
+                  label="PMRG / SMPLANH — Levantamento de Patrimônio Histórico de Rio Grande/RS"
+                  desc="Trabalho da Secretaria de Município de Coordenação, Planejamento, Habitação e Regularização Fundiária (SMPLANH/PMRG): 144 bens tombados/inventariados nomeados com endereço e tipologia arquitetônica."
                 />
               </RefBlock>
               <RefBlock title="População">

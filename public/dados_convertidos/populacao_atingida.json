@@ -120,71 +120,71 @@
       "Nivel da Lagoa + Chuva Acumulada – 16/05/2024": {
         "pop_atingida": 18553,
         "pct_atingida": 9.4,
-        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver scripts/calcular_populacao_intervencoes.py"
+        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver pipeline/calcular_populacao_intervencoes.py"
       },
       "Simulacao de Setembro de 2023 – Sem intervencao": {
         "pop_atingida": 6765,
         "pct_atingida": 3.4,
-        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver scripts/calcular_populacao_intervencoes.py"
+        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver pipeline/calcular_populacao_intervencoes.py"
       },
       "Simulacao de Setembro de 2023 – Diques": {
         "pop_atingida": 3276,
         "pct_atingida": 1.7,
-        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver scripts/calcular_populacao_intervencoes.py"
+        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver pipeline/calcular_populacao_intervencoes.py"
       },
       "Simulacao de Setembro de 2023 – Diques + barragens": {
         "pop_atingida": 3324,
         "pct_atingida": 1.7,
-        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver scripts/calcular_populacao_intervencoes.py"
+        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver pipeline/calcular_populacao_intervencoes.py"
       },
       "Simulacao de Novembro de 2023 – Sem intervencao": {
         "pop_atingida": 7210,
         "pct_atingida": 3.6,
-        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver scripts/calcular_populacao_intervencoes.py"
+        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver pipeline/calcular_populacao_intervencoes.py"
       },
       "Simulacao de Novembro de 2023 – Diques": {
         "pop_atingida": 4008,
         "pct_atingida": 2.0,
-        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver scripts/calcular_populacao_intervencoes.py"
+        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver pipeline/calcular_populacao_intervencoes.py"
       },
       "Simulacao de Novembro de 2023 – Diques + barragens": {
         "pop_atingida": 3909,
         "pct_atingida": 2.0,
-        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver scripts/calcular_populacao_intervencoes.py"
+        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver pipeline/calcular_populacao_intervencoes.py"
       },
       "Simulacao de Maio de 2024 – Sem intervencao": {
         "pop_atingida": 22512,
         "pct_atingida": 11.3,
-        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver scripts/calcular_populacao_intervencoes.py"
+        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver pipeline/calcular_populacao_intervencoes.py"
       },
       "Simulacao de Maio de 2024 – Diques": {
         "pop_atingida": 6720,
         "pct_atingida": 3.4,
-        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver scripts/calcular_populacao_intervencoes.py"
+        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver pipeline/calcular_populacao_intervencoes.py"
       },
       "Simulacao de Maio de 2024 – Diques + barragens": {
         "pop_atingida": 6705,
         "pct_atingida": 3.4,
-        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver scripts/calcular_populacao_intervencoes.py"
+        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver pipeline/calcular_populacao_intervencoes.py"
       },
       "Simulacao de Junho de 2025 – Sem intervencao": {
         "pop_atingida": 4004,
         "pct_atingida": 2.0,
-        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver scripts/calcular_populacao_intervencoes.py"
+        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver pipeline/calcular_populacao_intervencoes.py"
       },
       "Simulacao de Junho de 2025 – Diques": {
         "pop_atingida": 2292,
         "pct_atingida": 1.2,
-        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver scripts/calcular_populacao_intervencoes.py"
+        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver pipeline/calcular_populacao_intervencoes.py"
       },
       "Simulacao de Junho de 2025 – Diques + barragens": {
         "pop_atingida": 2331,
         "pct_atingida": 1.2,
-        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver scripts/calcular_populacao_intervencoes.py"
+        "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha e do limite municipal -- ver pipeline/calcular_populacao_intervencoes.py"
       }
     },
     "cotas": {
-      "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha de cada cota (uniao das bacias, acumulada) e do limite municipal -- ver scripts/calcular_populacao_cotas.py",
+      "_metodologia": "calculado: soma do raster WorldPop 2024 de 100 m dentro da mancha de cada cota (uniao das bacias, acumulada) e do limite municipal -- ver pipeline/calcular_populacao_cotas.py",
       "por_cota": [
         {
           "cota": 1.0,

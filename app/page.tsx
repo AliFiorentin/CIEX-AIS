@@ -93,6 +93,10 @@ import {
 } from "@/lib/cenarios"
 import { detectarPilha, pontosNaPilha } from "@/lib/pilhas"
 import { calcEmp, calcEdu, calcSau, STAFF_COLS } from "@/lib/metricas"
+import {
+  atingidosDoIndice,
+  type CenariosPontosIndice,
+} from "@/lib/pontos-atingidos"
 
 // maplibre-gl 6 is ESM-only: worker is copied to public/ by `pnpm copy:maplibre`.
 setWorkerUrl("/maplibre/maplibre-gl-worker.mjs")
@@ -318,7 +322,7 @@ const AVISO_MANCHA_BINARIA =
 
 // Manchas estilizadas por raster (altura da lâmina d'água), em vez do
 // preenchimento de cor única usado pelos demais cenários. Bounds e paleta
-// derivados do estilo QGIS (.qml) original — ver scripts/converter_manchas_altura.py
+// derivados do estilo QGIS (.qml) original — ver pipeline/converter_manchas_altura.py
 // e README.md ("Manchas de altura da lâmina d'água") para a metodologia completa.
 // A área atingida é a união das duas simulações (nível da lagoa + chuva
 // acumulada); no raster, a classificação da Lagoa tem prioridade onde as
@@ -428,7 +432,7 @@ async function loadAgriculturaAtingida(
   } catch (e) {
     if ((e as Error).name === "AbortError") throw e
   }
-  return loadFGB(`${base}/agricultura_ATINGIDOS_${sSlug}.fgb`, signal)
+  return loadFGB(`${base}/agricultura_ATINGIDOS_${sSlug}.fgb.gz`, signal)
 }
 
 /**
@@ -461,14 +465,18 @@ async function fetchRobusto(
 async function loadFGB(url: string, signal?: AbortSignal): Promise<any> {
   const res = await fetchRobusto(url, signal ? { signal } : {})
   if (!res.ok || !res.body) return null
+  const stream =
+    url.endsWith(".gz") && typeof DecompressionStream !== "undefined"
+      ? res.body.pipeThrough(new DecompressionStream("gzip"))
+      : res.body
   const features: any[] = []
-  for await (const f of flatgeobuf.geojson.deserialize(res.body)) {
+  for await (const f of flatgeobuf.geojson.deserialize(stream)) {
     features.push(f)
   }
   return { type: "FeatureCollection", features }
 }
 
-// slugify e scenarioSlug vêm de @/lib/cenarios (mesma regra de scripts/cenarios_intervencao.py)
+// slugify e scenarioSlug vêm de @/lib/cenarios (mesma regra de pipeline/cenarios_intervencao.py)
 
 const normalizeDep = (val: string) => DEP_LABELS[val] || val
 
@@ -582,7 +590,7 @@ export default function Dashboard() {
   const [cenario, setCenario] = useState<string>("(nenhum)")
   // Aviso metodológico temporário ao selecionar cenários com mancha binária
   // (ex.: o componente de chuva acumulada da mancha combinada) — some sozinho
-  // após 10s ou ao ser fechado manualmente.
+  // após 13s ou ao ser fechado manualmente.
   const [avisoMancha, setAvisoMancha] = useState<string | null>(null)
 
   const [camadas, setCamadas] = useState<string[]>(CAMADAS_INICIAIS)
@@ -618,13 +626,22 @@ export default function Dashboard() {
   const [popData, setPopData] = useState<any>(null)
   const [baseCobertura, setBaseCobertura] = useState<any>(null)
   const [baseAgricultura, setBaseAgricultura] = useState<any>(null)
+  // Áreas geodésicas (ha) pré-computadas das camadas BASE de cobertura e agricultura (~600 bytes),
+  // evitando baixar ~20,5 MB de polígonos base na abertura (ver pipeline/gerar_uso_solo_stats.py).
+  const [usoSoloBaseStats, setUsoSoloBaseStats] = useState<{
+    agricultura: { tipo_cultura: string; classe?: number; ha: number }[]
+    cobertura: { tipo_classe: string; classe?: number; ha: number }[]
+  } | null>(null)
   const [baseInfra, setBaseInfra] = useState<Record<string, any>>({})
   // Estatísticas de infra pré-computadas offline (contagens/flags por camada) —
   // permite o Painel mostrar todas as camadas de Infraestrutura mesmo as que
   // não estão ativas no mapa, sem precisar baixar a geometria completa
-  // (Terrenos sozinho tem ~28MB). Ver scripts/gerar_infra_stats.py.
+  // (Terrenos sozinho tem ~28MB). Ver pipeline/gerar_infra_stats.py.
   const [infraStats, setInfraStats] = useState<Record<string, any> | null>(null)
   const [basePatrimonio, setBasePatrimonio] = useState<any>(null)
+  // Índice compacto de pontos atingidos por cenário (~50 KB para todos os 16 cenários x 4 setores),
+  // substituindo 64 arquivos GeoJSON redundantes e 4 requisições HTTP por troca de cenário.
+  const cenariosPontosRef = useRef<CenariosPontosIndice | null>(null)
 
   const [atingidosEmpresas, setAtingidosEmpresas] = useState<any>(null)
   const [atingidosEducacao, setAtingidosEducacao] = useState<any>(null)
@@ -719,7 +736,7 @@ export default function Dashboard() {
       : defaultInfra.map((infra) => {
           const iSlug = slugify(infra)
           const useFgb = iSlug === "terrenos" || iSlug === "quadras"
-          const url = `/dados_convertidos/rio_grande/cenarios/infra_${iSlug}_ATINGIDOS_${sSlug}.${useFgb ? "fgb" : "geojson"}`
+          const url = `/dados_convertidos/rio_grande/cenarios/infra_${iSlug}_ATINGIDOS_${sSlug}.${useFgb ? "fgb.gz" : "geojson"}`
           return (
             useFgb
               ? loadFGB(url, signal)
@@ -745,6 +762,10 @@ export default function Dashboard() {
       fetchRobusto("/dados_convertidos/rio_grande/patrimonio_BASE.geojson", {
         signal,
       }).then((r) => (r.ok ? r.json() : null)),
+      // Índice compacto de pontos atingidos (empresas, educação, saúde, patrimônio) para todos os cenários
+      fetchRobusto("/dados_convertidos/rio_grande/cenarios_pontos.json", {
+        signal,
+      }).then((r) => (r.ok ? r.json() : null)),
       // Mancha (ausente em Simulação por Cotas, que usa raster dinâmico)
       isCotasInicial
         ? Promise.resolve(null)
@@ -754,40 +775,16 @@ export default function Dashboard() {
               signal,
             }
           ).then((r) => (r.ok ? r.json() : null)),
-      // Atingidos
-      isCotasInicial
-        ? Promise.resolve(null)
-        : fetchRobusto(
-            `/dados_convertidos/rio_grande/cenarios/empresas_ATINGIDOS_${sSlug}.geojson`,
-            { signal }
-          ).then((r) => (r.ok ? r.json() : null)),
-      isCotasInicial
-        ? Promise.resolve(null)
-        : fetchRobusto(
-            `/dados_convertidos/rio_grande/cenarios/educacao_ATINGIDOS_${sSlug}.geojson`,
-            { signal }
-          ).then((r) => (r.ok ? r.json() : null)),
-      isCotasInicial
-        ? Promise.resolve(null)
-        : fetchRobusto(
-            `/dados_convertidos/rio_grande/cenarios/saude_ATINGIDOS_${sSlug}.geojson`,
-            { signal }
-          ).then((r) => (r.ok ? r.json() : null)),
+      // Atingidos poligonais (cobertura e agricultura)
       isCotasInicial
         ? Promise.resolve(null)
         : loadFGB(
-            `/dados_convertidos/rio_grande/cenarios/cobertura_ATINGIDOS_${sSlug}.fgb`,
+            `/dados_convertidos/rio_grande/cenarios/cobertura_ATINGIDOS_${sSlug}.fgb.gz`,
             signal
           ),
       isCotasInicial
         ? Promise.resolve(null)
         : loadAgriculturaAtingida(sSlug, signal),
-      isCotasInicial
-        ? Promise.resolve(null)
-        : fetchRobusto(
-            `/dados_convertidos/rio_grande/cenarios/patrimonio_ATINGIDOS_${sSlug}.geojson`,
-            { signal }
-          ).then((r) => (r.ok ? r.json() : null)),
       fetchRobusto("/dados_convertidos/populacao_atingida.json", {
         signal,
       }).then((r) => (r.ok ? r.json() : null)),
@@ -796,6 +793,9 @@ export default function Dashboard() {
         `/dados_convertidos/rio_grande/cenarios/infra_stats_${statsSlug}.json`,
         { signal }
       ).then((r) => (r.ok ? r.json() : null)),
+      fetchRobusto("/dados_convertidos/rio_grande/uso_solo_base_stats.json", {
+        signal,
+      }).then((r) => (r.ok ? r.json() : null)),
     ])
       .then(
         ([
@@ -803,16 +803,14 @@ export default function Dashboard() {
           edu,
           sau,
           patr,
+          cenariosPontosJson,
           mancha,
-          aEmp,
-          aEdu,
-          aSau,
           aCob,
           aAgr,
-          aPatr,
           popJson,
           infraResults,
           infraStatsJson,
+          usoSoloStatsJson,
         ]) => {
           if (signal.aborted) return
           // Sem a mancha o cenário inicial não existe (exceto Simulação por Cotas, que usa raster próprio)
@@ -820,18 +818,36 @@ export default function Dashboard() {
             throw new Error("mancha do cenário inicial ausente")
 
           if (popJson) setPopData(popJson)
+          if (usoSoloStatsJson) setUsoSoloBaseStats(usoSoloStatsJson)
+          cenariosPontosRef.current = cenariosPontosJson
 
           setBaseEmpresas(emp)
           setBaseEducacao(edu)
           setBaseSaude(sau)
           setBasePatrimonio(patr)
           setManchaCenario(mancha)
-          setAtingidosEmpresas(aEmp)
-          setAtingidosEducacao(aEdu)
-          setAtingidosSaude(aSau)
+          setAtingidosEmpresas(
+            isCotasInicial
+              ? null
+              : atingidosDoIndice(cenariosPontosJson, sSlug, "empresas", emp)
+          )
+          setAtingidosEducacao(
+            isCotasInicial
+              ? null
+              : atingidosDoIndice(cenariosPontosJson, sSlug, "educacao", edu)
+          )
+          setAtingidosSaude(
+            isCotasInicial
+              ? null
+              : atingidosDoIndice(cenariosPontosJson, sSlug, "saude", sau)
+          )
           setAtingidosCobertura(aCob)
           setAtingidosAgricultura(aAgr)
-          setAtingidosPatrimonio(aPatr)
+          setAtingidosPatrimonio(
+            isCotasInicial
+              ? null
+              : atingidosDoIndice(cenariosPontosJson, sSlug, "patrimonio", patr)
+          )
           const infraData: Record<string, any> = {}
           ;(infraResults as any[]).forEach(({ infra, d }) => {
             if (d) infraData[infra] = d
@@ -849,25 +865,6 @@ export default function Dashboard() {
           initialLoadDoneRef.current = true
           setBaseReady(true)
           setIsLoading(false)
-
-          // Uso do solo e agricultura (BASE): ~16 MB, a maior parte da carga. Só começam depois dos dados
-          // principais, para não disputar banda com eles (antes o seletor de cenário só aparecia depois de baixar
-          // tudo). Cada camada aparece por conta própria; as abas de Cobertura e Agricultura mostram esqueleto
-          // enquanto `baseCobertura`/`baseAgricultura` são null.
-          loadFGB("/dados_convertidos/rio_grande/agricultura_BASE.fgb", signal)
-            .then((agr) => {
-              if (!signal.aborted) setBaseAgricultura(agr)
-            })
-            .catch((e) => {
-              if ((e as Error).name !== "AbortError") console.error(e)
-            })
-          loadFGB("/dados_convertidos/rio_grande/cobertura_BASE.fgb", signal)
-            .then((cob) => {
-              if (!signal.aborted) setBaseCobertura(cob)
-            })
-            .catch((e) => {
-              if ((e as Error).name !== "AbortError") console.error(e)
-            })
 
           requestAnimationFrame(() => {
             const map = mapRef.current?.getMap()
@@ -984,19 +981,15 @@ export default function Dashboard() {
       ? eventoDoCenario
       : null
     setIsLoading(true)
-    setAtingidosEmpresas(null)
-    setAtingidosEducacao(null)
-    setAtingidosSaude(null)
     setAtingidosCobertura(null)
     setAtingidosAgricultura(null)
-    setAtingidosPatrimonio(null)
     setAtingidosInfra({})
     setInfraStats(null)
 
     const infraPromises = infraAtivas.map((infra) => {
       const iSlug = slugify(infra)
       const useFgb = iSlug === "terrenos" || iSlug === "quadras"
-      const ext = useFgb ? "fgb" : "geojson"
+      const ext = useFgb ? "fgb.gz" : "geojson"
       const url = `/dados_convertidos/rio_grande/cenarios/infra_${iSlug}_ATINGIDOS_${sSlug}.${ext}`
       return (
         useFgb
@@ -1007,28 +1000,25 @@ export default function Dashboard() {
         .catch(() => ({ infra, d: null }))
     })
 
+    // Setores pontuais vêm direto do índice compacto em memória (0 requisições HTTP).
+    const idxPontos = cenariosPontosRef.current
+    setAtingidosEmpresas(
+      atingidosDoIndice(idxPontos, sSlug, "empresas", baseEmpresas)
+    )
+    setAtingidosEducacao(
+      atingidosDoIndice(idxPontos, sSlug, "educacao", baseEducacao)
+    )
+    setAtingidosSaude(atingidosDoIndice(idxPontos, sSlug, "saude", baseSaude))
+    setAtingidosPatrimonio(
+      atingidosDoIndice(idxPontos, sSlug, "patrimonio", basePatrimonio)
+    )
+
     const dataPromises = Promise.all([
-      fetchRobusto(
-        `/dados_convertidos/rio_grande/cenarios/empresas_ATINGIDOS_${sSlug}.geojson`,
-        { signal }
-      ).then((r) => (r.ok ? r.json() : null)),
-      fetchRobusto(
-        `/dados_convertidos/rio_grande/cenarios/educacao_ATINGIDOS_${sSlug}.geojson`,
-        { signal }
-      ).then((r) => (r.ok ? r.json() : null)),
-      fetchRobusto(
-        `/dados_convertidos/rio_grande/cenarios/saude_ATINGIDOS_${sSlug}.geojson`,
-        { signal }
-      ).then((r) => (r.ok ? r.json() : null)),
       loadFGB(
-        `/dados_convertidos/rio_grande/cenarios/cobertura_ATINGIDOS_${sSlug}.fgb`,
+        `/dados_convertidos/rio_grande/cenarios/cobertura_ATINGIDOS_${sSlug}.fgb.gz`,
         signal
       ),
       loadAgriculturaAtingida(sSlug, signal),
-      fetchRobusto(
-        `/dados_convertidos/rio_grande/cenarios/patrimonio_ATINGIDOS_${sSlug}.geojson`,
-        { signal }
-      ).then((r) => (r.ok ? r.json() : null)),
       Promise.all(infraPromises),
       fetchRobusto(
         `/dados_convertidos/rio_grande/cenarios/infra_stats_${sSlug}.json`,
@@ -1073,19 +1063,12 @@ export default function Dashboard() {
     Promise.all([dataPromises, manchaPromise])
       .then((res) => {
         if (!res || signal.aborted) return
-        const [
-          [emp, edu, sau, cob, agr, patr, infraResults, infraStatsJson],
-          mancha,
-        ] = res
+        const [[cob, agr, infraResults, infraStatsJson], mancha] = res
 
         setManchaCenario(mancha)
         setInfraStats(infraStatsJson)
-        setAtingidosEmpresas(emp)
-        setAtingidosEducacao(edu)
-        setAtingidosSaude(sau)
         setAtingidosCobertura(cob)
         setAtingidosAgricultura(agr)
-        setAtingidosPatrimonio(patr)
 
         const newInfraData: Record<string, any> = {}
         ;(infraResults as any[]).forEach(({ infra, d }) => {
@@ -1131,7 +1114,7 @@ export default function Dashboard() {
           toLoadBase.map((infra) => {
             const iSlug = slugify(infra)
             const useFgb = iSlug === "terrenos" || iSlug === "quadras"
-            const url = `/dados_convertidos/rio_grande/infraestrutura/${iSlug}_BASE.${useFgb ? "fgb" : "geojson"}`
+            const url = `/dados_convertidos/rio_grande/infraestrutura/${iSlug}_BASE.${useFgb ? "fgb.gz" : "geojson"}`
             const p = useFgb
               ? loadFGB(url, signal)
               : fetchRobusto(url, { signal }).then((r) =>
@@ -1154,7 +1137,7 @@ export default function Dashboard() {
         toLoadAting.forEach((infra) => {
           const iSlug = slugify(infra)
           const useFgb = iSlug === "terrenos" || iSlug === "quadras"
-          const ext = useFgb ? "fgb" : "geojson"
+          const ext = useFgb ? "fgb.gz" : "geojson"
           const url = `/dados_convertidos/rio_grande/cenarios/infra_${iSlug}_ATINGIDOS_${sSlug}.${ext}`
           ;(useFgb
             ? loadFGB(url, signal)
@@ -1198,14 +1181,14 @@ export default function Dashboard() {
   }, [cenario])
 
   // Aviso metodológico: mancha binária (componente de chuva acumulada) —
-  // some sozinho após 10s, tanto ao trocar de cenário quanto ao ser reaberto
+  // some sozinho após 13s, tanto ao trocar de cenário quanto ao ser reaberto
   // sob demanda pelo botão de info do Painel (avisoManchaTimerRef evita dois
   // timers concorrentes fecharem um ao outro cedo demais).
   const avisoManchaTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const mostrarAvisoMancha = useCallback((texto: string) => {
     if (avisoManchaTimerRef.current) clearTimeout(avisoManchaTimerRef.current)
     setAvisoMancha(texto)
-    avisoManchaTimerRef.current = setTimeout(() => setAvisoMancha(null), 8000)
+    avisoManchaTimerRef.current = setTimeout(() => setAvisoMancha(null), 13000)
   }, [])
 
   useEffect(() => {
@@ -1389,7 +1372,7 @@ export default function Dashboard() {
   )
 
   // O ruído de vetorização (fragmentos < 0,5 ha) é removido na conversão offline
-  // (scripts/filtro_ruido.py, por fragmento e em hectares reais). Como as camadas
+  // (pipeline/filtro_ruido.py, por fragmento e em hectares reais). Como as camadas
   // vêm dissolvidas em 1 MultiPolygon por classe, filtrar aqui por feição cortava a
   // classe inteira (ex.: sumiam culturas com < 0,5 ha atingidos, apesar de reais).
   const featsFiltrados = (gdf: any): { f: any; ha: number }[] =>
@@ -1398,10 +1381,42 @@ export default function Dashboard() {
       ha: turf.area(f) / 10000,
     }))
 
-  const featsBaseAgri = useMemo(
-    () => featsFiltrados(baseAgricultura),
-    [baseAgricultura]
-  )
+  // Lazy-load das geometrias BASE de Cobertura e Agricultura (~20,5 MB somadas): só são baixadas quando
+  // "(Ver Total)" está ativo e a respectiva camada está ligada no mapa; os KPIs usam `uso_solo_base_stats.json`.
+  useEffect(() => {
+    if (!baseReady || (cenario && cenario !== "(nenhum)")) return
+    const ctrl = new AbortController()
+    const { signal } = ctrl
+    if (camadas.includes("Agricultura") && !baseAgricultura) {
+      loadFGB("/dados_convertidos/rio_grande/agricultura_BASE.fgb.gz", signal)
+        .then((agr) => {
+          if (!signal.aborted && agr) setBaseAgricultura(agr)
+        })
+        .catch((e) => {
+          if ((e as Error).name !== "AbortError") console.error(e)
+        })
+    }
+    if (camadas.includes("Uso e Cobertura da Terra") && !baseCobertura) {
+      loadFGB("/dados_convertidos/rio_grande/cobertura_BASE.fgb.gz", signal)
+        .then((cob) => {
+          if (!signal.aborted && cob) setBaseCobertura(cob)
+        })
+        .catch((e) => {
+          if ((e as Error).name !== "AbortError") console.error(e)
+        })
+    }
+    return () => ctrl.abort()
+  }, [baseReady, cenario, camadas, baseAgricultura, baseCobertura])
+
+  const featsBaseAgri = useMemo(() => {
+    if (usoSoloBaseStats?.agricultura) {
+      return usoSoloBaseStats.agricultura.map((item) => ({
+        f: { properties: item },
+        ha: item.ha,
+      }))
+    }
+    return featsFiltrados(baseAgricultura)
+  }, [usoSoloBaseStats, baseAgricultura])
   const featsImpAgri = useMemo(
     () => featsFiltrados(atingidosAgricultura),
     [atingidosAgricultura]
@@ -1414,10 +1429,15 @@ export default function Dashboard() {
     [featsBaseAgri, featsImpAgri]
   )
 
-  const featsBaseCob = useMemo(
-    () => featsFiltrados(baseCobertura),
-    [baseCobertura]
-  )
+  const featsBaseCob = useMemo(() => {
+    if (usoSoloBaseStats?.cobertura) {
+      return usoSoloBaseStats.cobertura.map((item) => ({
+        f: { properties: item },
+        ha: item.ha,
+      }))
+    }
+    return featsFiltrados(baseCobertura)
+  }, [usoSoloBaseStats, baseCobertura])
   const featsImpCob = useMemo(
     () => featsFiltrados(atingidosCobertura),
     [atingidosCobertura]
@@ -3132,17 +3152,35 @@ export default function Dashboard() {
                       />
                     ),
                 ].filter(Boolean)
-                const mostraInfra =
-                  camadas.includes("Infraestrutura") && infraAtivas.length > 0
+                const infraVisiveis =
+                  camadas.includes("Infraestrutura") &&
+                  cenario !== COTAS_CENARIO
+                    ? infraAtivas.filter((nome) =>
+                        Boolean(
+                          cenario !== "(nenhum)"
+                            ? atingidosInfra[nome]
+                            : baseInfra[nome]
+                        )
+                      )
+                    : []
+                const mostraInfra = infraVisiveis.length > 0
                 const mostraAgri =
-                  camadas.includes("Agricultura") && !!showAgricultura?.features
+                  cenario !== COTAS_CENARIO &&
+                  camadas.includes("Agricultura") &&
+                  !!showAgricultura?.features
                 const mostraCob =
+                  cenario !== COTAS_CENARIO &&
                   camadas.includes("Uso e Cobertura da Terra") &&
                   !!showCobertura?.features
                 const mostraPop =
                   showHeatmapPopulacao && !!popData?.["Rio Grande"]
+                const mostraCotaMancha =
+                  cotas.cotasAtivo && !!cotas.cotaRaster.meta
                 const mostraMancha =
-                  cenario !== "(nenhum)" && !!manchaCenario && showMancha
+                  cenario !== "(nenhum)" &&
+                  cenario !== COTAS_CENARIO &&
+                  !!manchaCenario &&
+                  showMancha
                 const secoes: {
                   key: string
                   titulo: string
@@ -3156,7 +3194,7 @@ export default function Dashboard() {
                         {
                           key: "infra",
                           titulo: "Infraestrutura",
-                          corpo: infraAtivas.map((nome) => (
+                          corpo: infraVisiveis.map((nome) => (
                             <LegendItem
                               key={`infra-${nome}`}
                               cor={INFRA_COLORS[nome] ?? COLORS.infra}
@@ -3232,6 +3270,28 @@ export default function Dashboard() {
                                 </span>
                               </div>
                             </div>
+                          ),
+                        },
+                      ]
+                    : []),
+                  ...(mostraCotaMancha
+                    ? [
+                        {
+                          key: "cota-mancha",
+                          titulo: "Simulação por Cotas",
+                          corpo: (
+                            <>
+                              <LegendItem
+                                cor="#1054a8"
+                                label="Área alagada"
+                                area
+                              />
+                              <LegendItem
+                                cor="#60c8f0"
+                                label="Frente de avanço"
+                                area
+                              />
+                            </>
                           ),
                         },
                       ]
@@ -5806,7 +5866,7 @@ export default function Dashboard() {
                   className="mt-3 border-t pt-2 text-[9px] italic"
                   style={{ color: C.muted, borderColor: C.border }}
                 >
-                  Fonte: Levantamento de Patrimônio Histórico — Rio Grande/RS
+                  Fonte: PMRG / SMPLANH — Levantamento de Patrimônio Histórico de Rio Grande/RS
                 </p>
               </TabsContent>
             )}
@@ -5834,7 +5894,7 @@ export default function Dashboard() {
                   </Link>
                   .
                 </p>
-                {!baseAgricultura ? (
+                {!usoSoloBaseStats && !baseAgricultura ? (
                   <div className="flex flex-col gap-3 p-2">
                     <div className="flex items-center justify-center py-4">
                       <Skeleton className="h-[170px] w-[170px] rounded-full" />
@@ -5998,7 +6058,7 @@ export default function Dashboard() {
                   evento={eventoSel}
                   intervencao={intervencaoSel}
                 />
-                {!baseCobertura ? (
+                {!usoSoloBaseStats && !baseCobertura ? (
                   <div className="flex flex-col gap-3 p-2">
                     <div className="flex items-center justify-center py-4">
                       <Skeleton className="h-[170px] w-[170px] rounded-full" />
