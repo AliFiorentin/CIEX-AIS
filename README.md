@@ -6,20 +6,23 @@ Dashboard web interativo para análise geoespacial do impacto socioeconômico e 
 
 ## Objetivos
 
-- Quantificar o impacto de cenários de inundação sobre empresas, estabelecimentos de saúde, escolas, infraestrutura urbana, agricultura e uso e cobertura da terra no município de Rio Grande/RS.
-- Oferecer uma ferramenta visual e interativa para análise espacial de áreas atingidas, comparando cenários de diferentes magnitudes.
+- Quantificar o impacto de cenários de inundação sobre empresas, estabelecimentos de saúde, escolas, **residências (domicílios particulares)**, patrimônio histórico, infraestrutura urbana, agricultura e uso e cobertura da terra no município de Rio Grande/RS.
+- Oferecer uma ferramenta visual e interativa para análise espacial de áreas atingidas, comparando cenários hidrodinâmicos e cotas hidrométricas lado a lado.
 - Apoiar a tomada de decisão em gestão de riscos climáticos e formulação de políticas públicas.
 
 ---
 
 ## Descrição
 
-A aplicação é um dashboard de página única construído com **Next.js + TypeScript**, exibindo dados geoespaciais sobre um mapa base vetorial (MapLibre GL). O usuário pode alternar entre cenários de inundação e visualizar, para cada camada, o total de pontos/áreas atingidos e indicadores agregados (KPIs) no painel lateral.
+A aplicação é construída com **Next.js + TypeScript**, exibindo dados geoespaciais sobre um mapa base vetorial (MapLibre GL) integrado às páginas analíticas de [Perdas Operacionais](app/perdas-operacionais/page.tsx), [Danos Físicos](app/danos-fisicos/page.tsx) e [Metodologia](app/metodologia/page.tsx). O usuário pode alternar entre cenários de inundação ou cotas e visualizar, para cada camada, o total de pontos/áreas atingidos e indicadores agregados (KPIs) no painel lateral.
 
 **Funcionalidades:**
-- Alternância entre cenários de inundação com carregamento assíncrono por demanda
-- Painel de análise com abas por setor (Empresas, Saúde, Educação, Patrimônio Histórico, Infraestrutura, Agricultura, Cobertura da Terra)
+- Alternância entre cenários de inundação e **Simulação por Cotas** (1,00 m a 2,6215 m) com carregamento sob demanda
+- Painel de análise com abas por setor: **Resumo** (ou **Dano Evitado** quando há intervenção), **Empresas**, **Saúde**, **Educação**, **Residências**, **Patrimônio Histórico**, **Infraestrutura**, **Agricultura** e **Cobertura da Terra**
+- Grade de **Residências** (~100 m) alternável no cabeçalho do mapa e na aba Residências (totais de domicílios, casas/outros, apartamentos e estimativa de dano CEPAL em cenários e cotas)
 - Heatmap de população (WorldPop) exibido como camada alternável pelo botão "População" no cabeçalho, com KPI de população total e atingida por cenário no topo do painel
+- **Comparador lado a lado (`Comparar`)** com swipe interativo no mapa ([ScenarioCompareMap.tsx](components/map/ScenarioCompareMap.tsx)) e painel de métricas, gráficos e tabela detalhada ([CenariosComparatorModal.tsx](components/CenariosComparatorModal.tsx)), operando tanto por **Cenários** quanto por **Cotas** (incluindo a camada de **Residências**)
+- Páginas analíticas dedicadas para **Perdas Operacionais (DaLA)**, **Danos Físicos** (**Resumo Geral**, páginas individuais por cenário e série **Por Cota**) e **Metodologia**
 - Filtros por setor econômico (CNAE), dependência administrativa, tipo de estabelecimento e tipologia de patrimônio
 - Permalink via parâmetro `?cenario=<código>` na URL (mais `lat`/`lng`/`zoom` para a posição do mapa)
 
@@ -39,6 +42,7 @@ A aplicação é um dashboard de página única construído com **Next.js + Type
 | **Uso e Cobertura da Terra** | MapBiomas Coleção 10 (2024) | Classes: Silvicultura, Campo Alagado, Formação Campestre, Mosaico de Usos, Restinga Arbórea, Restinga Herbácea |
 | **Agricultura** | MapBiomas Coleção 10 (2024) | Culturas: Soja, Arroz, Outras Lavouras Temporárias |
 | **População** | WorldPop | Grade populacional (hab./pixel) renderizada como heatmap raster; população total e atingida por cenário pré-computadas |
+| **Residências** | CNEFE, Censo Demográfico 2022 (IBGE) e CEPAL (2024), Quadros 28 e 31 | 102.802 domicílios particulares em Rio Grande (86.596 casas/outros e 16.206 apartamentos), agregados em grade de ~100 m com estimativa de dano médio por moradia afetada |
 | **Cenários de inundação** | Modelagem hidrológica | Manchas de inundação vetoriais dos eventos de Setembro de 2023, Maio de 2024 e cenário de sensibilidade "Maio 2024 + 50%" (Maio 2024 com a água 60 cm mais alta; o "+50%" é só o nome herdado do cenário) |
 | **Mancha de altura da lâmina d'água** | Simulação hidrológica por bacias — plataforma Economia Azul (GPEA/FURG) | Nível da Lagoa (16/05/2024, 20h) + Chuva Acumulada (60,8mm) combinados: rasters de profundidade por bacia hidrográfica, estilizados por rampa de cor QGIS (`.qml`) |
 
@@ -130,6 +134,13 @@ $$\%\,\text{pop. atingida} = \frac{\text{pop. atingida}}{\text{pop. total}} \tim
 
 O KPI de população é lido diretamente desse JSON (não é recalculado no cliente). A imagem raster (`populacao.png`) é posicionada pelas quatro coordenadas de canto presentes no JSON. A camada é ligada e desligada pelo botão "População" no cabeçalho do mapa; a legenda (gradiente de densidade) e o KPI no painel acompanham o cenário.
 
+#### Residências
+
+Gerada offline por `pipeline/gerar_residencias.py` (com funções puras em `pipeline/habitacao.py`), cruzando os domicílios particulares do CNEFE/Censo 2022 (`COD_ESPECIE = 1`, separando apartamentos via `TIPO_APARTAMENTO = 103` dos demais domicílios) contra todos os polígonos de cenários e contra o raster de cotas (`cota_mapa.webp`). As saídas são gravadas em `public/dados_convertidos/rio_grande/`:
+
+- `residencias_resumo.json`: totais municipais (102.802 domicílios), contagens por cenário e série acumulada por cota (`1,00 m` a `2,6215 m`), com estimativa de dano residencial pelo valor médio por moradia afetada da CEPAL (2024) em Rio Grande (`R$ 16.869,18`/moradia = estrutura + bens domésticos). Por metodologia, o dano residencial estimado (CEPAL) **não se soma** à exposição física por valor de reposição (CUB/CLIMADA) nem às perdas operacionais DaLA.
+- `residencias_grade.json`: grade de células de ~100 m com contagens anônimas (sem endereços nem nomes), exibida no mapa principal ([ResidenciasLayer.tsx](components/map/ResidenciasLayer.tsx)) e no mapa comparador ([ScenarioCompareMap.tsx](components/map/ScenarioCompareMap.tsx)).
+
 **População atingida.** Setembro de 2023, Maio de 2024 e Maio de 2024 + 50% (cenários originais) têm valor exato de uma base externa (raster de 100 m). As 12 simulações e o 16/05/2024 (Nível da Lagoa + Chuva Acumulada) são **calculados** pelo CIEX com `pipeline/calcular_populacao_intervencoes.py`, que soma o raster WorldPop 2024 de 100 m (`dados/raw/populacao/bra_pop_2024_CN_100m_R2025A_v1.tif`) dentro da mancha e do limite municipal, método idêntico ao da origem (validado: 7.987, 23.150 e 80.046 hab. contra 7.844, 23.058 e 80.124 exatos, diferença de 0,1% a 1,8%). O 16/05/2024 dá 18.553 hab. (9,4%); antes era uma estimativa por proxy do `populacao.png` (18.000, faixa de 15.900 a 19.000), aposentada. Um teste com o raster de densidade a ~1 km (`pipeline/gerar_populacao_atingida.py`, variável `POP_RASTER`) foi descartado: manchas pequenas dependem de poucos pixels de 1 km² (Setembro de 2023 saía 15,5% contra 4,0% exato).
 
 **População por cota (Simulação por Cotas).** `pipeline/calcular_populacao_cotas.py` aplica o mesmo método às máscaras molhado/seco de cada cota do pico de 21/05/2024 (união das bacias, valor acumulado entre cotas) e grava `Rio Grande.cotas.por_cota` em `populacao_atingida.json`: 7 hab. a 1,0 m; 2.192 a 1,5 m; 8.716 a 2,0 m; 19.869 a 2,5 m; 22.136 hab. (11,2%) a 2,6215 m. O card de população do Resumo acompanha a cota em exibição (`popAtingidaNaCota` em `lib/cotas.ts`).
@@ -158,7 +169,7 @@ O limiar **≥ 45 cm** (primeira classe visível do `.qml`) entra na área ating
 
 **Perdas operacionais.** O cenário combinado foi incluído em `CENARIOS`/`CENARIO_PERIODO` de `calcular_perdas_rio_grande.py`, usando os mesmos parâmetros DaLA (dias agudo/recuperação) e coeficientes agrícolas do período "maio_2024".
 
-**Perdas Operacionais, Danos Físicos e cotas.** A antiga página `/danos` (duas abas) virou duas páginas: `/perdas-operacionais` (perdas DaLA) e `/danos-fisicos` (exposição por cota; sem R$ de dano, porque as máscaras de Rio Grande não têm profundidade). `/perdas`, `/danos` e `/danos?aba=fisico` redirecionam para elas (`next.config.mjs`). O cenário "Simulação por Cotas" anima a água por cota (1,00 a 2,6215 m) a partir de arquivos de uma fonte externa ao CIEX. O cálculo de perdas normaliza o CNAE para 5 dígitos.
+**Perdas Operacionais, Danos Físicos e cotas.** A antiga página `/danos` (duas abas) virou duas páginas: `/perdas-operacionais` (perdas DaLA) e `/danos-fisicos` (exposição física CUB/CLIMADA e estimativa de dano residencial CEPAL, com **Resumo Geral**, páginas individuais para cada cenário, **Por Cota (21/05/2024)** e comparativo de intervenções). `/perdas`, `/danos` e `/danos?aba=fisico` redirecionam para elas (`next.config.mjs`). O cenário "Simulação por Cotas" anima a água por cota (1,00 a 2,6215 m) a partir de arquivos de uma fonte externa ao CIEX. O cálculo de perdas normaliza o CNAE para 5 dígitos.
 
 **Simulações com intervenção (Seção 12 da Metodologia).** 12 cenários (4 eventos × sem intervenção, diques e diques + barragens) a partir de rasters de profundidade do modelo TELEMAC. Os originais ficam em `../dados/raw/` (organizados por `pipeline/organizar_raw.py`); `pipeline/converter_intervencoes.py` gera as manchas (profundidade ≥ 10 cm) e os `*_ATINGIDOS_*`; `pipeline/gerar_comparativo_intervencoes.py` calcula o dano evitado (`intervencoes_comparativo.json`), com perdas DaLA (`pipeline/calcular_perdas_rio_grande.py --intervencoes`) e exposição em R$ (`pipeline/valor_reposicao.py`, validada contra o CLIMADA). Na interface: seletor **Intervenção** no cabeçalho, aba **Dano Evitado** no Painel (no lugar do Resumo) e blocos de intervenções nas duas páginas de danos; a lógica fica em `lib/cenarios.ts`.
 
@@ -169,8 +180,8 @@ O limiar **≥ 45 cm** (primeira classe visível do `.qml`) entra na área ating
 | Formato | Camadas | Motivo |
 |---|---|---|
 | `.geojson` | Empresas, Educação, Saúde, Patrimônio Histórico, Logradouros, Cenário | Tamanho reduzido, parsing nativo |
-| `.fgb` (FlatGeobuf) | Cobertura, Agricultura, Quadras, Terrenos | Streaming binário eficiente para arquivos grandes |
-| `.png` + `.json` | População | Imagem raster (heatmap) posicionada por coordenadas de canto + métricas pré-computadas por cenário |
+| `.fgb` / `.fgb.gz` (FlatGeobuf) | Cobertura, Agricultura, Quadras, Terrenos | Streaming binário eficiente (e comprimido) para arquivos grandes |
+| `.png` + `.json` | População, Residências | População em raster + métricas; Residências em grade anônima de ~100 m (`residencias_grade.json`) e resumo (`residencias_resumo.json`) |
 
 O FlatGeobuf é carregado em stream via `flatgeobuf.geojson.deserialize`, sem necessidade de carregar o arquivo inteiro na memória antes de renderizar. Terrenos (~17 MB) solicita confirmação do usuário antes do carregamento.
 
@@ -262,14 +273,24 @@ Para uma nova **simulação com intervenção**, coloque os rasters em `dados/ra
 
 ```
 app/
-  page.tsx          — Componente único Dashboard (~6.250 linhas): todo o estado, lógica e UI
-  layout.tsx        — Layout raiz Next.js
-  globals.css       — Estilos globais e Tailwind
-components/ui/      — Componentes shadcn/ui (card, donut-chart, dropdown, select, skeleton, tabs)
+  page.tsx                 — Dashboard principal e mapa interativo
+  danos-fisicos/           — Página de Danos Físicos (Resumo Geral, cenários individuais e Por Cota)
+  perdas-operacionais/     — Página de Perdas Operacionais (DaLA)
+  metodologia/             — Metodologia completa e fontes de dados
+  @modal/                  — Rotas interceptadas em modal sobre o mapa
+components/
+  map/                     — Camadas do mapa (ResidenciasLayer, ScenarioCompareMap, etc.)
+  ui/                      — Primitivos shadcn/ui e CompareReveal
+  CenariosComparatorModal.tsx — Comparador lado a lado (Cenários e Cotas)
+  ResidenciasTab.tsx       — Aba Residências no painel lateral
+  ResumoPerdasDanos.tsx    — Cards de resumo no painel lateral
+  DanoEvitadoPainel.tsx    — Comparativo de intervenções no painel lateral
+hooks/                     — Loaders compartilhados com cache (useResidencias, useComparativo, etc.)
+lib/                       — Funções puras testáveis e metadados (residencias.ts, cenarios.ts, cotas.ts, etc.)
 public/
   dados_convertidos/
     populacao_atingida.json — População total/atingida por cenário + coordenadas do raster
-    rio_grande/     — GeoJSON, FGB e populacao.png prontos para consumo pelo browser
+    rio_grande/            — GeoJSON, FGB, populacao.png, residencias_resumo.json e residencias_grade.json
 ```
 
 > Os conversores Python (GeoPandas/Rasterio), seus testes e a documentação de processo ficam em `pipeline/` na raiz do projeto (`converter_*.py`, `gerar_*.py`, `sincronizar_dados_externos.py`, `tests/`) e `docs/` (`dados-externos-rio-grande.md`, `auditoria-2026-11-08.md`, `sensibilidade-limiares-mancha-16-05.md`). Os insumos grandes (rasters do MapBiomas e outros) não estão no git: veja `pipeline/data/LEIA-ME.md`. `pnpm test` roda os testes de `lib/` e os de `pipeline/tests/`.
@@ -299,3 +320,4 @@ Desenvolvido com apoio da **Prefeitura Municipal de Rio Grande/RS**.
 
 Dados de uso e cobertura da terra: [MapBiomas](https://mapbiomas.org/) — Coleção 10 (2024).
 Dados de grade populacional: [WorldPop](https://www.worldpop.org/).
+Dados de domicílios e danos residenciais: CNEFE, Censo Demográfico 2022 ([IBGE](https://www.ibge.gov.br/)) e CEPAL (2024), Quadros 28 e 31.
